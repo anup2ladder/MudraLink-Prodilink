@@ -1,0 +1,155 @@
+"""Tests for prodilink.commands - firmware command builder."""
+import pytest
+from prodilink.commands import CommandBuilder, COMMAND_BYTES, FirmwareCommand
+
+
+class TestCommandTable:
+    def test_all_53_commands_present(self):
+        assert len(COMMAND_BYTES) == 53
+
+    def test_all_enum_values_have_bytes(self):
+        for cmd in FirmwareCommand:
+            assert cmd in COMMAND_BYTES, f"Missing bytes for {cmd.name}"
+
+    def test_known_stop_advertising(self):
+        """Validated against Python SDK: STOP_ADVERTISING_BYTES = bytes([0x0a, 0x01])"""
+        assert COMMAND_BYTES[FirmwareCommand.STOP_ADVERTISING] == bytes([0x0a, 0x01])
+
+    def test_known_reset_fuel_gauge(self):
+        """Validated against Python SDK: RESET_FUEL_GAUGE_BYTES = bytes([0x93, 0x00])"""
+        assert COMMAND_BYTES[FirmwareCommand.RESET_FUEL_GAUGE] == bytes([0x93, 0x00])
+
+
+class TestEnableDisablePairs:
+    """Enable/disable commands use 3-byte format: [group, sub_type, 0x01/0x00]."""
+
+    def test_snc_enable_disable(self):
+        assert CommandBuilder.enable_snc() == bytes([0x06, 0x00, 0x01])
+        assert CommandBuilder.disable_snc() == bytes([0x06, 0x00, 0x00])
+
+    def test_gesture_enable_disable(self):
+        assert CommandBuilder.enable_gesture() == bytes([0x07, 0x08, 0x01])
+        assert CommandBuilder.disable_gesture() == bytes([0x07, 0x08, 0x00])
+
+    def test_pressure_enable_disable(self):
+        assert CommandBuilder.enable_pressure() == bytes([0x06, 0x01, 0x01])
+        assert CommandBuilder.disable_pressure() == bytes([0x06, 0x01, 0x00])
+
+    def test_navigation_enable_disable(self):
+        assert CommandBuilder.enable_navigation() == bytes([0x07, 0x07, 0x01])
+        assert CommandBuilder.disable_navigation() == bytes([0x07, 0x07, 0x00])
+
+    def test_imu_gyro_enable_disable(self):
+        assert CommandBuilder.enable_imu_gyro() == bytes([0x07, 0x02, 0x01])
+        assert CommandBuilder.disable_imu_gyro() == bytes([0x07, 0x02, 0x00])
+
+    def test_imu_acc_enable_disable(self):
+        assert CommandBuilder.enable_imu_acc() == bytes([0x07, 0x03, 0x01])
+        assert CommandBuilder.disable_imu_acc() == bytes([0x07, 0x03, 0x00])
+
+    def test_imu_quaternion_enable_disable(self):
+        assert CommandBuilder.enable_imu_quaternion() == bytes([0x07, 0x01, 0x01])
+        assert CommandBuilder.disable_imu_quaternion() == bytes([0x07, 0x01, 0x00])
+
+    def test_imu_norm_enable_disable(self):
+        assert CommandBuilder.enable_imu_norm() == bytes([0x07, 0x00, 0x01])
+        assert CommandBuilder.disable_imu_norm() == bytes([0x07, 0x00, 0x00])
+
+    def test_air_touch_enable_disable(self):
+        assert CommandBuilder.enable_air_touch() == bytes([0x25, 0x01])
+        assert CommandBuilder.disable_air_touch() == bytes([0x25, 0x00])
+
+
+class TestFeatureGroups:
+    """Verify feature group byte encoding: 0x06=SNC/pressure, 0x07=IMU/gesture/nav."""
+
+    def test_snc_group(self):
+        assert CommandBuilder.enable_snc()[0] == 0x06
+        assert CommandBuilder.enable_pressure()[0] == 0x06
+
+    def test_imu_group(self):
+        assert CommandBuilder.enable_imu_gyro()[0] == 0x07
+        assert CommandBuilder.enable_imu_acc()[0] == 0x07
+        assert CommandBuilder.enable_gesture()[0] == 0x07
+        assert CommandBuilder.enable_navigation()[0] == 0x07
+
+
+class TestParameterizedCommands:
+    def test_set_hand_left(self):
+        cmd = CommandBuilder.set_hand(0)
+        assert cmd == bytes([0x14, 0x00])
+
+    def test_set_hand_right(self):
+        cmd = CommandBuilder.set_hand(1)
+        assert cmd == bytes([0x14, 0x01])
+
+    def test_set_firmware_target(self):
+        cmd = CommandBuilder.set_firmware_target(1, True)
+        assert cmd == bytes([0x55, 0x01, 0x01])
+
+    def test_set_firmware_target_inactive(self):
+        cmd = CommandBuilder.set_firmware_target(0, False)
+        assert cmd == bytes([0x55, 0x00, 0x00])
+
+    def test_set_air_mouse_speed(self):
+        cmd = CommandBuilder.set_air_mouse_speed(5, 8)
+        assert cmd == bytes([0x44, 0x00, 0x05, 0x00, 0x08])
+
+    def test_set_band_mode_link(self):
+        cmd = CommandBuilder.set_band_mode(1)
+        assert cmd == bytes([0xa0, 0x01])
+
+    def test_set_mapper_mode_keyboard(self):
+        cmd = CommandBuilder.set_mapper_mode(1)
+        assert cmd == bytes([0x9a, 0x01, 0x00])
+
+    def test_set_scroll_speed(self):
+        cmd = CommandBuilder.set_scroll_speed(3)
+        assert cmd == bytes([0x58, 0x03, 0x00])
+
+    def test_send_keyboard_command(self):
+        cmd = CommandBuilder.send_keyboard_command(0x04, 0x02)  # 'a' with shift
+        assert cmd == bytes([0x45, 0x04, 0x02])
+
+
+class TestQueryCommands:
+    def test_get_general_status(self):
+        assert CommandBuilder.get_general_status() == bytes([0x75, 0x01])
+
+    def test_get_airmouse_status(self):
+        assert CommandBuilder.get_airmouse_status() == bytes([0x75, 0x02])
+
+    def test_get_battery_info(self):
+        assert CommandBuilder.get_battery_info() == bytes([0x94])
+
+    def test_get_mapper_mode(self):
+        assert CommandBuilder.get_mapper_mode() == bytes([0x9a])
+
+
+class TestSystemCommands:
+    def test_enter_dfu(self):
+        assert CommandBuilder.enter_dfu() == bytes([0x01])
+
+    def test_reset_fuel_gauge(self):
+        assert CommandBuilder.reset_fuel_gauge() == bytes([0x93, 0x00])
+
+    def test_stop_advertising(self):
+        assert CommandBuilder.stop_advertising() == bytes([0x0a, 0x01])
+
+    def test_reset_air_mouse(self):
+        cmd = CommandBuilder.reset_air_mouse()
+        assert len(cmd) == 5
+        assert cmd[0] == 0x46
+
+    def test_recenter_imu(self):
+        assert CommandBuilder.recenter_imu() == bytes([0x51, 0x00])
+
+
+class TestCommandImmutability:
+    def test_builder_returns_new_bytes(self):
+        """Ensure calling a builder twice returns independent copies."""
+        a = CommandBuilder.set_hand(0)
+        b = CommandBuilder.set_hand(1)
+        assert a != b
+        assert a == bytes([0x14, 0x00])
+        assert b == bytes([0x14, 0x01])
