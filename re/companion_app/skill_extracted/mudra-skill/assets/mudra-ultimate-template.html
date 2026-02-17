@@ -1,0 +1,699 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mudra Interactive Template</title>
+  <style>
+    :root {
+      --bg: #000000;
+      --card: #181e21;
+      --primary: #77eae9;
+      --accent: #2dd4bf;
+      --text: #f8fafc;
+      --text-secondary: #94a3b8;
+      --success: #22c55e;
+      --warning: #eab308;
+      --error: #ef4444;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        radial-gradient(circle at 20% 0%, #11181d 0%, rgba(17, 24, 29, 0) 38%),
+        linear-gradient(145deg, #06090b, #000000 40%);
+      color: var(--text);
+      font-family: Poppins, system-ui, sans-serif;
+      display: grid;
+      place-items: center;
+      padding: 20px;
+    }
+
+    .app {
+      width: min(1100px, 100%);
+      display: grid;
+      gap: 14px;
+    }
+
+    .card {
+      background: linear-gradient(180deg, #1c2428 0%, var(--card) 100%);
+      border: 1px solid rgba(119, 234, 233, 0.18);
+      border-radius: 16px;
+      padding: 16px;
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.34);
+    }
+
+    h1, h2, p { margin: 0; }
+
+    .title { font-size: 1.24rem; }
+    .muted { color: var(--text-secondary); margin-top: 6px; }
+
+    .header-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-top: 12px;
+    }
+
+    .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.92rem;
+      padding: 8px 12px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      background: rgba(255, 255, 255, 0.02);
+    }
+
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--warning);
+      box-shadow: 0 0 0 4px rgba(234, 179, 8, 0.15);
+      transition: background 150ms ease;
+    }
+
+    .dot.connected {
+      background: var(--success);
+      box-shadow: 0 0 0 4px rgba(34, 197, 94, 0.18);
+    }
+
+    .actions {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    button {
+      border: none;
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-weight: 700;
+      cursor: pointer;
+      background: var(--primary);
+      color: #072f33;
+    }
+
+    button.secondary {
+      background: transparent;
+      color: var(--text);
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      font-weight: 600;
+    }
+
+    .two-col {
+      display: grid;
+      gap: 14px;
+      grid-template-columns: 1.3fr 1fr;
+    }
+
+    .stage {
+      position: relative;
+      min-height: 280px;
+      border-radius: 14px;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      background:
+        radial-gradient(circle at 50% 45%, rgba(45, 212, 191, 0.12), transparent 45%),
+        linear-gradient(180deg, #0a0f12, #070b0e);
+      overflow: hidden;
+      cursor: grab;
+    }
+
+    .stage:active { cursor: grabbing; }
+
+    .stage-grid {
+      position: absolute;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(148, 163, 184, 0.08) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(148, 163, 184, 0.08) 1px, transparent 1px);
+      background-size: 24px 24px;
+      pointer-events: none;
+    }
+
+    .orb {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 88px;
+      height: 88px;
+      transform: translate(-50%, -50%);
+      border-radius: 999px;
+      background:
+        radial-gradient(circle at 30% 28%, #c5fffd 0%, var(--primary) 26%, #0b3b40 100%);
+      box-shadow: 0 0 24px rgba(119, 234, 233, 0.34);
+      transition: transform 80ms linear, filter 80ms linear;
+    }
+
+    .stage-caption {
+      position: absolute;
+      left: 10px;
+      bottom: 10px;
+      font-size: 0.82rem;
+      color: var(--text-secondary);
+      background: rgba(0, 0, 0, 0.34);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 8px;
+      padding: 6px 8px;
+    }
+
+    .signal-grid {
+      display: grid;
+      gap: 10px;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .metric {
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 12px;
+      padding: 10px;
+      background: rgba(8, 12, 15, 0.62);
+    }
+
+    .metric-label {
+      font-size: 0.82rem;
+      color: var(--text-secondary);
+    }
+
+    .metric-value {
+      font-size: 1.24rem;
+      margin-top: 6px;
+      color: var(--primary);
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      transform-origin: left center;
+    }
+
+    .pulse {
+      animation: pulse 150ms ease;
+    }
+
+    @keyframes pulse {
+      0% { transform: scale(1); }
+      50% { transform: scale(1.05); }
+      100% { transform: scale(1); }
+    }
+
+    .bar {
+      margin-top: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.22);
+      overflow: hidden;
+    }
+
+    .bar > span {
+      display: block;
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent), var(--primary));
+      transition: width 75ms linear;
+    }
+
+    .help {
+      font-size: 0.86rem;
+      line-height: 1.45;
+      color: var(--text-secondary);
+    }
+
+    pre {
+      margin: 0;
+      min-height: 160px;
+      max-height: 260px;
+      overflow: auto;
+      padding: 12px;
+      border-radius: 12px;
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      background: #0b1013;
+      font-size: 0.8rem;
+      line-height: 1.35;
+      color: #d8edf0;
+    }
+
+    .mudra-badge {
+      position: fixed;
+      bottom: 12px;
+      right: 12px;
+      font-size: 11px;
+      color: var(--text-secondary, #94a3b8);
+      opacity: 0.7;
+      font-family: inherit;
+      letter-spacing: 0.02em;
+      pointer-events: none;
+    }
+
+    @media (max-width: 920px) {
+      .two-col { grid-template-columns: 1fr; }
+      .signal-grid { grid-template-columns: 1fr 1fr; }
+      .stage { min-height: 240px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <section class="card">
+      <h1 class="title">Mudra Interactive Template</h1>
+      <p class="muted">Baseline: connection-safe, multi-signal telemetry, and device-free interaction fallback.</p>
+      <div class="header-row">
+        <div class="status" id="status">
+          <span class="dot" id="statusDot"></span>
+          <span id="statusText">Connecting to Mudra Companion...</span>
+        </div>
+        <div class="actions">
+          <button id="simulateTap">Simulate Tap</button>
+          <button id="resubscribe" class="secondary">Resubscribe</button>
+          <button id="toggleMode" class="secondary">Mode: navigation</button>
+          <button id="getStatus" class="secondary">Get Status</button>
+          <button id="getSubs" class="secondary">Get Subs</button>
+          <button id="getDocs" class="secondary">Get Docs</button>
+          <button id="togglePressureFeature" class="secondary">Pressure: enabled</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="two-col">
+      <article class="card">
+        <h2 class="title">Interaction Stage</h2>
+        <p class="muted">Drag or use keyboard fallback when no device is connected.</p>
+        <div class="stage" id="stage">
+          <div class="stage-grid"></div>
+          <div class="orb" id="orb"></div>
+          <div class="stage-caption" id="stageCaption">navigation mode</div>
+        </div>
+      </article>
+
+      <article class="card">
+        <h2 class="title">Signal HUD</h2>
+        <div class="signal-grid">
+          <div class="metric">
+            <div class="metric-label">Gesture</div>
+            <div class="metric-value" id="gestureValue">none</div>
+          </div>
+          <div class="metric">
+            <div class="metric-label">Button</div>
+            <div class="metric-value" id="buttonValue">released</div>
+          </div>
+          <div class="metric">
+            <div class="metric-label">Pressure</div>
+            <div class="metric-value" id="pressureValue">0%</div>
+            <div class="bar"><span id="pressureBar"></span></div>
+          </div>
+          <div class="metric">
+            <div class="metric-label">Directional / IMU</div>
+            <div class="metric-value" id="motionValue">x:0 y:0</div>
+          </div>
+          <div class="metric">
+            <div class="metric-label">SNC Energy</div>
+            <div class="metric-value" id="sncValue">0.00</div>
+            <div class="bar"><span id="sncBar"></span></div>
+          </div>
+          <div class="metric">
+            <div class="metric-label">Battery</div>
+            <div class="metric-value" id="batteryValue">--</div>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <section class="card">
+      <h2 class="title">Fallback Controls</h2>
+      <p class="help">
+        Space: tap gesture | Shift hold: button press/release | [ and ]: pressure down/up | Arrow keys: movement/tilt based on mode
+      </p>
+    </section>
+
+    <section class="card">
+      <h2 class="title">Event Log</h2>
+      <pre id="log"></pre>
+    </section>
+  </main>
+
+  <div class="mudra-badge">Created with Mudra Studio</div>
+
+  <script>
+    const WS_URL = "ws://127.0.0.1:8766";
+    const MAX_LOG_LINES = 80;
+    const PRESSURE_WINDOW = 5;
+
+    let controlMode = "navigation"; // switch to "imu" to subscribe imu_acc + imu_gyro
+    let ws;
+    let reconnectTimer;
+    let pressureFeatureEnabled = true;
+    const pressureSamples = [];
+    const logLines = [];
+
+    const state = {
+      gesture: "none",
+      button: "released",
+      pressure: 0,
+      navX: 0,
+      navY: 0,
+      imuAcc: [0, 0, 9.81],
+      imuGyro: [0, 0, 0],
+      snc: [0, 0, 0],
+      battery: null,
+      charging: false
+    };
+
+    const ui = {
+      statusDot: document.getElementById("statusDot"),
+      statusText: document.getElementById("statusText"),
+      toggleMode: document.getElementById("toggleMode"),
+      stage: document.getElementById("stage"),
+      orb: document.getElementById("orb"),
+      stageCaption: document.getElementById("stageCaption"),
+      gestureValue: document.getElementById("gestureValue"),
+      buttonValue: document.getElementById("buttonValue"),
+      pressureValue: document.getElementById("pressureValue"),
+      pressureBar: document.getElementById("pressureBar"),
+      motionValue: document.getElementById("motionValue"),
+      sncValue: document.getElementById("sncValue"),
+      sncBar: document.getElementById("sncBar"),
+      batteryValue: document.getElementById("batteryValue"),
+      log: document.getElementById("log")
+    };
+
+    connect();
+    updateModeUi();
+    render();
+
+    document.getElementById("simulateTap").addEventListener("click", () => {
+      send({ command: "trigger_gesture", data: { type: "tap" } });
+      handleGesture({ type: "tap" });
+    });
+
+    document.getElementById("resubscribe").addEventListener("click", subscribeSignals);
+    document.getElementById("getStatus").addEventListener("click", () => send({ command: "get_status" }));
+    document.getElementById("getSubs").addEventListener("click", () => send({ command: "get_subscriptions" }));
+    document.getElementById("getDocs").addEventListener("click", () => send({ command: "get_docs" }));
+    document.getElementById("togglePressureFeature").addEventListener("click", () => {
+      pressureFeatureEnabled = !pressureFeatureEnabled;
+      send({
+        command: pressureFeatureEnabled ? "enable" : "disable",
+        feature: "pressure"
+      });
+      document.getElementById("togglePressureFeature").textContent =
+        `Pressure: ${pressureFeatureEnabled ? "enabled" : "disabled"}`;
+      addLog({
+        type: "feature_toggle",
+        data: { feature: "pressure", enabled: pressureFeatureEnabled }
+      });
+    });
+
+    ui.toggleMode.addEventListener("click", () => {
+      controlMode = controlMode === "navigation" ? "imu" : "navigation";
+      updateModeUi();
+      resetMotionState();
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        send({ command: "unsubscribe", signal: "navigation" });
+        send({ command: "unsubscribe", signal: "imu_acc" });
+        send({ command: "unsubscribe", signal: "imu_gyro" });
+        subscribeSignals();
+      }
+      addLog({ type: "mode_change", data: { mode: controlMode } });
+    });
+
+    document.addEventListener("keydown", handleKeyDown);
+    document.addEventListener("keyup", handleKeyUp);
+    installStageFallback();
+
+    function connect() {
+      ws = new WebSocket(WS_URL);
+
+      ws.onopen = () => {
+        setStatus(true, "Connected to Mudra Companion");
+        subscribeSignals();
+      };
+
+      ws.onclose = () => {
+        setStatus(false, "Disconnected. Waiting for Mudra Companion...");
+        scheduleReconnect();
+      };
+
+      ws.onerror = () => {
+        setStatus(false, "Connection error. Check Mudra Companion.");
+      };
+
+      ws.onmessage = (event) => {
+        const msg = parseMessage(event.data);
+        if (!msg) return;
+
+        addLog(msg);
+
+        if (msg.type === "connection_status") {
+          const connected = msg.data?.status === "connected";
+          setStatus(connected, connected ? "Mudra Companion ready" : "Connect your Mudra Band to continue");
+          return;
+        }
+
+        if (msg.type === "gesture") handleGesture(msg.data);
+        if (msg.type === "pressure") handlePressure(msg.data);
+        if (msg.type === "button") handleButton(msg.data);
+        if (msg.type === "navigation") handleNavigation(msg.data);
+        if (msg.type === "imu_acc") handleImuAcc(msg.data);
+        if (msg.type === "imu_gyro") handleImuGyro(msg.data);
+        if (msg.type === "snc") handleSnc(msg.data);
+        if (msg.type === "battery") handleBattery(msg.data);
+      };
+    }
+
+    function getActiveSignals() {
+      const base = ["gesture", "pressure", "button", "snc", "battery"];
+      if (controlMode === "navigation") return [...base, "navigation"];
+      return [...base, "imu_acc", "imu_gyro"];
+    }
+
+    function subscribeSignals() {
+      getActiveSignals().forEach((signal) => {
+        // Mudra protocol: one command per signal with singular "signal" key.
+        send({ command: "subscribe", signal });
+      });
+    }
+
+    function send(payload) {
+      if (!ws || ws.readyState !== WebSocket.OPEN) return;
+      ws.send(JSON.stringify(payload));
+    }
+
+    function parseMessage(raw) {
+      try {
+        return JSON.parse(raw);
+      } catch (error) {
+        addLog({ type: "parse_error", raw });
+        return null;
+      }
+    }
+
+    function handleGesture(data = {}) {
+      state.gesture = data.type || "unknown";
+      ui.gestureValue.textContent = state.gesture;
+      pulse(ui.gestureValue);
+      render();
+    }
+
+    function handlePressure(data = {}) {
+      const normalized = clamp01(Number(data.normalized ?? 0));
+      pressureSamples.push(normalized);
+      if (pressureSamples.length > PRESSURE_WINDOW) pressureSamples.shift();
+      state.pressure = pressureSamples.reduce((sum, sample) => sum + sample, 0) / pressureSamples.length;
+      ui.pressureValue.textContent = `${Math.round(state.pressure * 100)}%`;
+      ui.pressureBar.style.width = `${Math.round(state.pressure * 100)}%`;
+      render();
+    }
+
+    function handleButton(data = {}) {
+      state.button = data.state || "released";
+      ui.buttonValue.textContent = state.button;
+      pulse(ui.buttonValue);
+      render();
+    }
+
+    function handleNavigation(data = {}) {
+      if (controlMode !== "navigation") return;
+      const dx = Number(data.delta_x || 0);
+      const dy = Number(data.delta_y || 0);
+      state.navX = clamp(state.navX + dx * 0.9, -110, 110);
+      state.navY = clamp(state.navY + dy * 0.9, -85, 85);
+      ui.motionValue.textContent = `x:${state.navX.toFixed(1)} y:${state.navY.toFixed(1)}`;
+      render();
+    }
+
+    function handleImuAcc(data = {}) {
+      if (controlMode !== "imu") return;
+      const values = Array.isArray(data.values) ? data.values : [0, 0, 9.81];
+      state.imuAcc = [Number(values[0] || 0), Number(values[1] || 0), Number(values[2] || 9.81)];
+      projectImuToStage();
+      render();
+    }
+
+    function handleImuGyro(data = {}) {
+      if (controlMode !== "imu") return;
+      const values = Array.isArray(data.values) ? data.values : [0, 0, 0];
+      state.imuGyro = [Number(values[0] || 0), Number(values[1] || 0), Number(values[2] || 0)];
+      projectImuToStage();
+      render();
+    }
+
+    function handleSnc(data = {}) {
+      const values = Array.isArray(data.values) ? data.values : [0, 0, 0];
+      state.snc = [Number(values[0] || 0), Number(values[1] || 0), Number(values[2] || 0)];
+      const energy = Math.min(1, (Math.abs(state.snc[0]) + Math.abs(state.snc[1]) + Math.abs(state.snc[2])) / 3);
+      ui.sncValue.textContent = energy.toFixed(2);
+      ui.sncBar.style.width = `${Math.round(energy * 100)}%`;
+    }
+
+    function handleBattery(data = {}) {
+      if (typeof data.level !== "number") return;
+      state.battery = data.level;
+      state.charging = Boolean(data.charging);
+      ui.batteryValue.textContent = `${state.battery}% ${state.charging ? "(charging)" : ""}`;
+    }
+
+    function projectImuToStage() {
+      const x = clamp(state.imuAcc[0] * 12 + state.imuGyro[2] * 0.15, -110, 110);
+      const y = clamp(-state.imuAcc[1] * 12 + state.imuGyro[0] * 0.15, -85, 85);
+      state.navX = x;
+      state.navY = y;
+      ui.motionValue.textContent = `ax:${state.imuAcc[0].toFixed(2)} ay:${state.imuAcc[1].toFixed(2)}`;
+    }
+
+    function render() {
+      const translate = `translate(calc(-50% + ${state.navX}px), calc(-50% + ${state.navY}px))`;
+      const scale = 1 + state.pressure * 0.33;
+      const glow = 0.8 + state.pressure * 0.7;
+      const saturate = state.button === "pressed" ? 1.6 : 1;
+      ui.orb.style.transform = `${translate} scale(${scale.toFixed(3)})`;
+      ui.orb.style.filter = `brightness(${glow.toFixed(2)}) saturate(${saturate})`;
+    }
+
+    function updateModeUi() {
+      ui.toggleMode.textContent = `Mode: ${controlMode}`;
+      ui.stageCaption.textContent = `${controlMode} mode`;
+    }
+
+    function resetMotionState() {
+      state.navX = 0;
+      state.navY = 0;
+      state.imuAcc = [0, 0, 9.81];
+      state.imuGyro = [0, 0, 0];
+      ui.motionValue.textContent = "x:0 y:0";
+      render();
+    }
+
+    function installStageFallback() {
+      let dragging = false;
+
+      ui.stage.addEventListener("pointerdown", (event) => {
+        dragging = true;
+        ui.stage.setPointerCapture(event.pointerId);
+      });
+
+      ui.stage.addEventListener("pointerup", () => {
+        dragging = false;
+      });
+
+      ui.stage.addEventListener("pointermove", (event) => {
+        if (!dragging) return;
+
+        const rect = ui.stage.getBoundingClientRect();
+        const xNorm = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+        const yNorm = ((event.clientY - rect.top) / rect.height) * 2 - 1;
+
+        if (controlMode === "navigation") {
+          state.navX = clamp(xNorm * 110, -110, 110);
+          state.navY = clamp(yNorm * 85, -85, 85);
+          ui.motionValue.textContent = `x:${state.navX.toFixed(1)} y:${state.navY.toFixed(1)}`;
+        } else {
+          handleImuAcc({ values: [xNorm * 1.4, -yNorm * 1.4, 9.81] });
+          handleImuGyro({ values: [yNorm * 25, xNorm * 25, xNorm * 12] });
+        }
+
+        render();
+      });
+    }
+
+    function handleKeyDown(event) {
+      if (event.repeat) return;
+
+      if (event.code === "Space") {
+        event.preventDefault();
+        send({ command: "trigger_gesture", data: { type: "tap" } });
+        handleGesture({ type: "tap" });
+      }
+
+      if (event.key === "Shift") {
+        handleButton({ state: "pressed" });
+      }
+
+      if (event.key === "[") {
+        handlePressure({ normalized: clamp01(state.pressure - 0.08) });
+      }
+
+      if (event.key === "]") {
+        handlePressure({ normalized: clamp01(state.pressure + 0.08) });
+      }
+
+      if (event.key.startsWith("Arrow")) {
+        event.preventDefault();
+        const step = 9;
+        if (controlMode === "navigation") {
+          if (event.key === "ArrowLeft") handleNavigation({ delta_x: -step, delta_y: 0 });
+          if (event.key === "ArrowRight") handleNavigation({ delta_x: step, delta_y: 0 });
+          if (event.key === "ArrowUp") handleNavigation({ delta_x: 0, delta_y: -step });
+          if (event.key === "ArrowDown") handleNavigation({ delta_x: 0, delta_y: step });
+        } else {
+          const ax = state.imuAcc[0] + (event.key === "ArrowRight" ? 0.12 : event.key === "ArrowLeft" ? -0.12 : 0);
+          const ay = state.imuAcc[1] + (event.key === "ArrowDown" ? 0.12 : event.key === "ArrowUp" ? -0.12 : 0);
+          handleImuAcc({ values: [ax, ay, 9.81] });
+          handleImuGyro({ values: [ay * 18, ax * 18, ax * 9] });
+        }
+      }
+    }
+
+    function handleKeyUp(event) {
+      if (event.key === "Shift") {
+        handleButton({ state: "released" });
+      }
+    }
+
+    function setStatus(connected, text) {
+      ui.statusDot.classList.toggle("connected", connected);
+      ui.statusText.textContent = text;
+    }
+
+    function scheduleReconnect() {
+      clearTimeout(reconnectTimer);
+      reconnectTimer = setTimeout(connect, 1200);
+    }
+
+    function addLog(value) {
+      const line = JSON.stringify(value);
+      logLines.unshift(line);
+      if (logLines.length > MAX_LOG_LINES) logLines.pop();
+      ui.log.textContent = logLines.join("\n");
+    }
+
+    function pulse(element) {
+      element.classList.remove("pulse");
+      void element.offsetWidth;
+      element.classList.add("pulse");
+    }
+
+    function clamp(value, min, max) {
+      return Math.max(min, Math.min(max, value));
+    }
+
+    function clamp01(value) {
+      if (!Number.isFinite(value)) return 0;
+      return clamp(value, 0, 1);
+    }
+  </script>
+</body>
+</html>

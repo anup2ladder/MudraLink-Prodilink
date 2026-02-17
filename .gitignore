@@ -11,9 +11,17 @@ re/android_sdk/MudraAndroidSDK.aar
 re/android_sdk/extracted/
 re/android_sdk/decompiled/resources/
 re/android_sdk/decompiled/sources/mudraAndroidSDK/cloud/
+re/android_sdk/native_libs/
+re/android_sdk/ml_models/
 *.so
 *.tflite
 *.jar
+
+# RE backups - large archives (local backup only)
+re/github_archive/
+re/companion_app/*.zip
+re/companion_app/*.exe
+re/python_sdk/mudra_sdk/libs/
 
 # IDE
 .idea/
