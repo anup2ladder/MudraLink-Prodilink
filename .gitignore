@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.venv/
+
+# RE artifacts - large binaries (download/extract yourself)
+re/android_sdk/MudraAndroidSDK.aar
+re/android_sdk/extracted/
+re/android_sdk/decompiled/resources/
+re/android_sdk/decompiled/sources/mudraAndroidSDK/cloud/
+*.so
+*.tflite
+*.jar
+
+# IDE
+.idea/
+.vscode/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db
