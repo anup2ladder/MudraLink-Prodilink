@@ -42,6 +42,8 @@ class ProdiServer:
         "band_mode": "set_band_mode",
         "mapper_mode": "set_mapper_mode",
         "hid_frequency": "set_hid_frequency",
+        "scroll_speed": "set_scroll_speed",
+        "scroll_direction": "set_scroll_direction",
     }
 
     def __init__(self, host: str = "localhost", port: int = 8765):

@@ -384,6 +384,14 @@ class MudraLink:
         """Set HID report frequency."""
         await self._write_cmd(CommandBuilder.set_hid_frequency(freq))
 
+    async def set_scroll_speed(self, speed: int):
+        """Set scroll speed."""
+        await self._write_cmd(CommandBuilder.set_scroll_speed(speed))
+
+    async def set_scroll_direction(self, direction: int):
+        """Set scroll direction."""
+        await self._write_cmd(CommandBuilder.set_scroll_direction(direction))
+
     # --- Stream ---
 
     async def stream(self):
@@ -413,6 +421,8 @@ class MudraLink:
                 gesture = payload
                 if isinstance(gesture, GestureType) and self._classifier:
                     gesture = self._classifier.classify(gesture)
+                # TAP gesture also fires on_button("press") for convenience.
+                # Users registering both on_gesture and on_button will see TAP twice.
                 if isinstance(gesture, GestureType) and gesture == GestureType.TAP:
                     self._fire_callback(self._on_button, "press")
                 self._fire_callback(self._on_gesture, gesture)
@@ -434,6 +444,8 @@ class MudraLink:
                 self._fire_callback(self._on_mapper_data, bytes(data))
             case "general_status" | "airmouse_status":
                 self.status.update(bytes(data))
+            case "stop_advertising" | "firmware_crash" | "sample_type_changed" | "band_connected" | "fuel_gauge_reset":
+                logger.debug("System event: %s", event_type)
             case _:
                 logger.warning("Unknown notification: %s", data[:8].hex())
 
