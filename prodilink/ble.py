@@ -46,11 +46,14 @@ def _ensure_dbus():
 class BleConnection:
     """Manages BLE connection to a Mudra Link device."""
 
-    def __init__(self):
+    def __init__(self, max_reconnect_attempts: int = 0, reconnect_delay: float = 2.0):
         self._client: Optional[BleakClient] = None
         self._device: Optional[BLEDevice] = None
         self._handlers: dict[str, NotifyHandler] = {}
         self._on_disconnect: Optional[Callable] = None
+        self.max_reconnect_attempts = max_reconnect_attempts
+        self.reconnect_delay = reconnect_delay
+        self._reconnecting = False
 
     @staticmethod
     async def find_bonded(name_filter: str = "mudra") -> list[BLEDevice]:
@@ -186,5 +189,25 @@ class BleConnection:
 
     def _handle_disconnect(self, _client):
         logger.info("Device disconnected")
+        if self.max_reconnect_attempts > 0 and self._device and not self._reconnecting:
+            asyncio.ensure_future(self._attempt_reconnect())
+        elif self._on_disconnect:
+            self._on_disconnect()
+
+    async def _attempt_reconnect(self):
+        """Try to reconnect to the device."""
+        self._reconnecting = True
+        for attempt in range(1, self.max_reconnect_attempts + 1):
+            logger.info("Reconnect attempt %d/%d", attempt, self.max_reconnect_attempts)
+            try:
+                await asyncio.sleep(self.reconnect_delay)
+                await self.connect(self._device)
+                logger.info("Reconnected successfully")
+                self._reconnecting = False
+                return
+            except Exception as e:
+                logger.warning("Reconnect attempt %d failed: %s", attempt, e)
+        logger.error("All reconnect attempts exhausted")
+        self._reconnecting = False
         if self._on_disconnect:
             self._on_disconnect()

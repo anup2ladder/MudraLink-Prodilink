@@ -121,6 +121,17 @@ class TestFromAddress:
         assert d.name == "My Band"
 
 
+class TestReconnectConfig:
+    def test_default_no_reconnect(self):
+        conn = BleConnection()
+        assert conn.max_reconnect_attempts == 0
+
+    def test_set_reconnect(self):
+        conn = BleConnection(max_reconnect_attempts=3, reconnect_delay=1.0)
+        assert conn.max_reconnect_attempts == 3
+        assert conn.reconnect_delay == 1.0
+
+
 class TestDispatchErrorHandling:
     def test_exception_in_handler_does_not_propagate(self):
         conn = BleConnection()
