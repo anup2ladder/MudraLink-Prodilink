@@ -114,6 +114,13 @@ def execute_action(action_config: dict, gesture_name: str):
 
 
 async def main(config_path: str | None = None):
+    import warnings
+    warnings.warn(
+        "gesture_mapper.py is deprecated. Use 'prodilink serve' for the web UI "
+        "with integrated gesture binding execution.",
+        DeprecationWarning,
+        stacklevel=2,
+    )
     # Handle args only if called standalone (no explicit config_path)
     if config_path is None and len(sys.argv) > 1:
         if sys.argv[1] == "--generate-config":
