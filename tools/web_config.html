@@ -1,0 +1,1538 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Prodilink — Mudra Link Control</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg: #08080d;
+  --card: #101018;
+  --card-border: #1a1a2e;
+  --accent: #00d4aa;
+  --accent-dim: #00d4aa33;
+  --text: #d8d8e0;
+  --muted: #5a5a70;
+  --warn: #ffaa00;
+  --err: #ff4455;
+  --on: #00d4aa;
+  --off: #333348;
+  --radius: 10px;
+}
+
+body {
+  font-family: 'SF Mono', 'Fira Code', 'Cascadia Code', 'JetBrains Mono', monospace;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* Top Bar */
+#topbar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 20px;
+  background: #0c0c14;
+  border-bottom: 1px solid var(--card-border);
+  position: sticky;
+  top: 0;
+  z-index: 100;
+}
+
+#topbar h1 { font-size: 15px; font-weight: 600; letter-spacing: 1px; color: var(--accent); }
+
+#conn-status { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+
+#conn-dot {
+  width: 8px; height: 8px; border-radius: 50%;
+  background: var(--off); transition: background 0.3s;
+}
+#conn-dot.connected { background: var(--on); box-shadow: 0 0 8px var(--on); }
+#conn-dot.connecting { background: var(--warn); animation: pulse 1s infinite; }
+
+@keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.4; } }
+
+#device-brief { margin-left: auto; font-size: 12px; color: var(--muted); }
+
+.btn {
+  padding: 6px 16px; border: 1px solid var(--card-border); border-radius: 6px;
+  background: var(--card); color: var(--text); font-family: inherit;
+  font-size: 12px; cursor: pointer; transition: all 0.15s;
+}
+.btn:hover { border-color: var(--accent); color: var(--accent); }
+.btn:active { transform: scale(0.97); }
+.btn.primary { background: var(--accent); color: #000; border-color: var(--accent); font-weight: 600; }
+.btn.primary:hover { background: #00e8bb; }
+.btn.danger { border-color: var(--err); color: var(--err); }
+.btn.danger:hover { background: #ff445520; }
+.btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.btn.sm { padding: 4px 10px; font-size: 11px; }
+
+/* Grid Layout */
+#main {
+  display: grid; grid-template-columns: 1fr 1fr 1fr;
+  gap: 12px; padding: 16px 20px; max-width: 1600px; margin: 0 auto;
+}
+
+.card {
+  background: var(--card); border: 1px solid var(--card-border);
+  border-radius: var(--radius); padding: 16px; overflow: hidden;
+}
+
+.card h2 {
+  font-size: 11px; text-transform: uppercase; letter-spacing: 1.5px;
+  color: var(--muted); margin-bottom: 12px;
+  display: flex; align-items: center; gap: 8px;
+}
+
+.card h2::before {
+  content: ''; width: 3px; height: 12px;
+  background: var(--accent); border-radius: 2px;
+}
+
+.span-2 { grid-column: span 2; }
+.span-3 { grid-column: span 3; }
+
+/* Device Info */
+.info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.info-item { display: flex; flex-direction: column; gap: 2px; }
+.info-item label { font-size: 10px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); }
+.info-item span { font-size: 14px; font-weight: 500; }
+
+.battery-bar { width: 100%; height: 4px; background: var(--off); border-radius: 2px; margin-top: 4px; overflow: hidden; }
+.battery-bar .fill { height: 100%; background: var(--accent); border-radius: 2px; transition: width 0.5s; }
+
+/* Feature Toggles */
+.toggle-list { display: flex; flex-direction: column; gap: 6px; }
+
+.toggle-row {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 6px 10px; border-radius: 6px; background: #0a0a12; transition: background 0.15s;
+}
+.toggle-row:hover { background: #14142a; }
+.toggle-row .label { font-size: 12px; }
+
+.toggle { position: relative; width: 36px; height: 20px; cursor: pointer; }
+.toggle input { opacity: 0; width: 0; height: 0; }
+.toggle .slider {
+  position: absolute; inset: 0; background: var(--off);
+  border-radius: 10px; transition: background 0.2s;
+}
+.toggle .slider::before {
+  content: ''; position: absolute; width: 14px; height: 14px;
+  left: 3px; bottom: 3px; background: #888; border-radius: 50%; transition: all 0.2s;
+}
+.toggle input:checked + .slider { background: var(--accent-dim); }
+.toggle input:checked + .slider::before { transform: translateX(16px); background: var(--accent); }
+
+/* Gesture Feed */
+#gesture-feed {
+  display: flex; flex-direction: column; gap: 4px;
+  max-height: 300px; overflow-y: auto;
+  scrollbar-width: thin; scrollbar-color: var(--card-border) transparent;
+}
+
+.gesture-item {
+  display: flex; align-items: center; gap: 10px;
+  padding: 8px 12px; border-radius: 6px; background: #0a0a12;
+  animation: slideIn 0.2s ease-out; font-size: 13px;
+}
+@keyframes slideIn { from { transform: translateY(-10px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+
+.gesture-item .num { color: var(--muted); font-size: 11px; min-width: 32px; }
+.gesture-item .name { font-weight: 500; color: var(--accent); }
+.gesture-item .time { margin-left: auto; color: var(--muted); font-size: 10px; }
+
+.gesture-visual {
+  width: 100%; height: 80px; background: #0a0a12; border-radius: 8px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 28px; font-weight: 700; color: var(--accent); margin-bottom: 8px;
+  transition: all 0.15s; text-shadow: 0 0 20px var(--accent-dim);
+}
+.gesture-visual.flash { background: var(--accent-dim); }
+
+/* Sensor Dashboard */
+.sensor-section { margin-bottom: 14px; }
+.sensor-section h3 { font-size: 10px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); margin-bottom: 6px; }
+
+.axis-bars { display: flex; flex-direction: column; gap: 4px; }
+.axis-row { display: flex; align-items: center; gap: 8px; }
+.axis-row .label { font-size: 11px; color: var(--muted); width: 18px; text-align: right; }
+.axis-row .bar-wrap { flex: 1; height: 8px; background: #0a0a12; border-radius: 4px; position: relative; overflow: hidden; }
+.axis-row .bar-fill { position: absolute; top: 0; height: 100%; border-radius: 4px; transition: left 0.05s, width 0.05s; }
+.axis-row .val { font-size: 10px; color: var(--muted); width: 52px; text-align: right; font-variant-numeric: tabular-nums; }
+
+.pressure-wrap { width: 100%; height: 24px; background: #0a0a12; border-radius: 6px; overflow: hidden; position: relative; }
+.pressure-fill { height: 100%; background: linear-gradient(90deg, var(--accent), #00aaff); border-radius: 6px; transition: width 0.1s; }
+.pressure-label { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); font-size: 12px; font-weight: 600; color: #000; mix-blend-mode: difference; }
+
+.nav-canvas-wrap { display: flex; gap: 12px; align-items: center; }
+#nav-canvas { background: #0a0a12; border-radius: 8px; border: 1px solid var(--card-border); }
+.nav-info { font-size: 11px; color: var(--muted); display: flex; flex-direction: column; gap: 4px; }
+.nav-info .val { color: var(--text); font-weight: 500; }
+
+/* HID Config */
+.hid-section { margin-bottom: 14px; }
+.hid-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.hid-row label { font-size: 12px; min-width: 110px; }
+.hid-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+
+select {
+  padding: 5px 10px; border: 1px solid var(--card-border); border-radius: 6px;
+  background: #0a0a12; color: var(--text); font-family: inherit; font-size: 12px; cursor: pointer;
+}
+select:focus { outline: 1px solid var(--accent); }
+
+#mapper-hex {
+  font-size: 11px; line-height: 1.6; background: #06060a;
+  border: 1px solid var(--card-border); border-radius: 6px; padding: 10px;
+  max-height: 200px; overflow-y: auto; white-space: pre; color: var(--muted);
+  scrollbar-width: thin; scrollbar-color: var(--card-border) transparent; display: none;
+}
+#mapper-hex.visible { display: block; }
+
+/* Gesture Mapper Table */
+.mapper-toolbar {
+  display: flex; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap;
+}
+
+.mapper-table-wrap {
+  max-height: 520px; overflow-y: auto;
+  scrollbar-width: thin; scrollbar-color: var(--card-border) transparent;
+  border: 1px solid var(--card-border); border-radius: 6px;
+}
+
+.mapper-table {
+  width: 100%; border-collapse: collapse; font-size: 12px;
+}
+
+.mapper-table th {
+  position: sticky; top: 0; background: #0c0c14;
+  padding: 8px 10px; text-align: left; font-size: 10px;
+  text-transform: uppercase; letter-spacing: 1px; color: var(--muted);
+  border-bottom: 1px solid var(--card-border); z-index: 1;
+}
+
+.mapper-table td {
+  padding: 6px 10px; border-bottom: 1px solid #0e0e1a;
+  vertical-align: middle;
+}
+
+.mapper-table tr:hover td { background: #14142a; }
+
+.mapper-table .gesture-name {
+  font-weight: 500; color: var(--accent); white-space: nowrap; min-width: 120px;
+}
+
+.mapper-table select {
+  padding: 3px 6px; font-size: 11px; min-width: 100px;
+}
+
+.mapper-table .hex-bytes {
+  font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums;
+  letter-spacing: 0.5px;
+}
+
+.mapper-note {
+  font-size: 10px; color: var(--muted); margin-top: 8px;
+  padding: 8px; background: #0a0a12; border-radius: 6px;
+  line-height: 1.6;
+}
+
+/* Settings */
+.setting-row { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.setting-row label { font-size: 12px; min-width: 100px; color: var(--muted); }
+.setting-row .val { font-size: 12px; min-width: 30px; text-align: right; font-variant-numeric: tabular-nums; }
+
+input[type="range"] {
+  -webkit-appearance: none; flex: 1; height: 4px;
+  background: var(--off); border-radius: 2px; outline: none;
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 14px; height: 14px;
+  border-radius: 50%; background: var(--accent); cursor: pointer;
+}
+
+/* Event Log */
+#log-wrap { grid-column: 1 / -1; }
+
+#event-log {
+  font-size: 11px; line-height: 1.6; max-height: 200px; overflow-y: auto;
+  background: #06060a; border: 1px solid var(--card-border); border-radius: 6px;
+  padding: 8px 12px; scrollbar-width: thin; scrollbar-color: var(--card-border) transparent;
+}
+
+.log-line { display: flex; gap: 10px; }
+.log-line .ts { color: var(--muted); min-width: 75px; }
+.log-line .tag { min-width: 60px; font-weight: 500; }
+.log-line .tag.info { color: var(--accent); }
+.log-line .tag.warn { color: var(--warn); }
+.log-line .tag.err { color: var(--err); }
+.log-line .tag.data { color: #8888ff; }
+
+/* Empty State */
+.empty-state { text-align: center; padding: 40px 20px; color: var(--muted); }
+.empty-state .icon { font-size: 40px; margin-bottom: 12px; opacity: 0.3; }
+.empty-state p { font-size: 12px; margin-bottom: 8px; }
+
+/* Responsive */
+@media (max-width: 1100px) {
+  #main { grid-template-columns: 1fr 1fr; }
+  .span-3 { grid-column: span 2; }
+}
+@media (max-width: 700px) {
+  #main { grid-template-columns: 1fr; }
+  .span-2, .span-3 { grid-column: span 1; }
+  #topbar { flex-wrap: wrap; }
+}
+</style>
+</head>
+<body>
+
+<div id="topbar">
+  <h1>PRODILINK</h1><span style="font-size:11px;color:var(--accent);font-weight:bold;background:#00d4aa22;padding:2px 8px;border-radius:4px;margin-left:8px;">v8</span>
+  <div id="conn-status">
+    <div id="conn-dot"></div>
+    <span id="conn-text">Disconnected</span>
+  </div>
+  <div id="device-brief"></div>
+  <button class="btn primary" id="btn-connect" onclick="toggleConnection()">Connect</button>
+</div>
+
+<div id="main">
+
+  <!-- Device Info -->
+  <div class="card" id="card-info">
+    <h2>Device Info</h2>
+    <div id="info-content">
+      <div class="empty-state" id="empty-state">
+        <div class="icon">&#x1f4e1;</div>
+        <p>No device connected</p>
+        <p>Click <strong>Connect</strong> to pair your Mudra Link via Bluetooth</p>
+        <p style="margin-top:12px;font-size:11px;color:var(--muted)">Requires Chrome/Edge with Web Bluetooth enabled</p>
+      </div>
+      <div class="info-grid" id="info-grid" style="display:none">
+        <div class="info-item"><label>Name</label><span id="info-name">&mdash;</span></div>
+        <div class="info-item"><label>Firmware</label><span id="info-fw">&mdash;</span></div>
+        <div class="info-item"><label>Serial</label><span id="info-serial">&mdash;</span></div>
+        <div class="info-item">
+          <label>Battery</label>
+          <span id="info-battery">&mdash;</span>
+          <div class="battery-bar"><div class="fill" id="battery-fill" style="width:0%"></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Feature Control -->
+  <div class="card" id="card-features">
+    <h2>Features</h2>
+    <div class="toggle-list">
+      <div class="toggle-row">
+        <span class="label">SNC (sEMG)</span>
+        <label class="toggle"><input type="checkbox" id="tog-snc" onchange="toggleFeature('snc', this.checked)"><span class="slider"></span></label>
+      </div>
+      <div class="toggle-row">
+        <span class="label">Gestures</span>
+        <label class="toggle"><input type="checkbox" id="tog-gesture" onchange="toggleFeature('gesture', this.checked)"><span class="slider"></span></label>
+      </div>
+      <div class="toggle-row">
+        <span class="label">Pressure</span>
+        <label class="toggle"><input type="checkbox" id="tog-pressure" onchange="toggleFeature('pressure', this.checked)"><span class="slider"></span></label>
+      </div>
+      <div class="toggle-row">
+        <span class="label">Navigation</span>
+        <label class="toggle"><input type="checkbox" id="tog-nav" onchange="toggleFeature('nav', this.checked)"><span class="slider"></span></label>
+      </div>
+      <div class="toggle-row">
+        <span class="label">IMU Accel</span>
+        <label class="toggle"><input type="checkbox" id="tog-imu-acc" onchange="toggleFeature('imu_acc', this.checked)"><span class="slider"></span></label>
+      </div>
+      <div class="toggle-row">
+        <span class="label">IMU Gyro</span>
+        <label class="toggle"><input type="checkbox" id="tog-imu-gyro" onchange="toggleFeature('imu_gyro', this.checked)"><span class="slider"></span></label>
+      </div>
+      <div class="toggle-row">
+        <span class="label">IMU Quaternion</span>
+        <label class="toggle"><input type="checkbox" id="tog-imu-quat" onchange="toggleFeature('imu_quat', this.checked)"><span class="slider"></span></label>
+      </div>
+      <div class="toggle-row">
+        <span class="label">Air Touch</span>
+        <label class="toggle"><input type="checkbox" id="tog-airtouch" onchange="toggleFeature('airtouch', this.checked)"><span class="slider"></span></label>
+      </div>
+    </div>
+  </div>
+
+  <!-- Live Gestures -->
+  <div class="card" id="card-gestures">
+    <h2>Gestures</h2>
+    <div class="gesture-visual" id="gesture-display">&mdash;</div>
+    <div id="gesture-feed"></div>
+  </div>
+
+  <!-- Sensor Dashboard -->
+  <div class="card span-2" id="card-sensors">
+    <h2>Sensors</h2>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+      <div>
+        <div class="sensor-section">
+          <h3>Pressure</h3>
+          <div class="pressure-wrap">
+            <div class="pressure-fill" id="pressure-bar" style="width:0%"></div>
+            <span class="pressure-label" id="pressure-val">0%</span>
+          </div>
+        </div>
+        <div class="sensor-section">
+          <h3>Accelerometer</h3>
+          <div class="axis-bars">
+            <div class="axis-row"><span class="label">X</span><div class="bar-wrap"><div class="bar-fill" id="acc-x-bar" style="left:50%;width:0;background:#ff6666;"></div></div><span class="val" id="acc-x-val">0</span></div>
+            <div class="axis-row"><span class="label">Y</span><div class="bar-wrap"><div class="bar-fill" id="acc-y-bar" style="left:50%;width:0;background:#66ff66;"></div></div><span class="val" id="acc-y-val">0</span></div>
+            <div class="axis-row"><span class="label">Z</span><div class="bar-wrap"><div class="bar-fill" id="acc-z-bar" style="left:50%;width:0;background:#6688ff;"></div></div><span class="val" id="acc-z-val">0</span></div>
+          </div>
+        </div>
+        <div class="sensor-section">
+          <h3>Gyroscope</h3>
+          <div class="axis-bars">
+            <div class="axis-row"><span class="label">X</span><div class="bar-wrap"><div class="bar-fill" id="gyr-x-bar" style="left:50%;width:0;background:#ff66aa;"></div></div><span class="val" id="gyr-x-val">0</span></div>
+            <div class="axis-row"><span class="label">Y</span><div class="bar-wrap"><div class="bar-fill" id="gyr-y-bar" style="left:50%;width:0;background:#aaff66;"></div></div><span class="val" id="gyr-y-val">0</span></div>
+            <div class="axis-row"><span class="label">Z</span><div class="bar-wrap"><div class="bar-fill" id="gyr-z-bar" style="left:50%;width:0;background:#66aaff;"></div></div><span class="val" id="gyr-z-val">0</span></div>
+          </div>
+        </div>
+      </div>
+      <div>
+        <div class="sensor-section">
+          <h3>Navigation</h3>
+          <div class="nav-canvas-wrap">
+            <canvas id="nav-canvas" width="140" height="140"></canvas>
+            <div class="nav-info">
+              <div>dX: <span class="val" id="nav-dx">0</span></div>
+              <div>dY: <span class="val" id="nav-dy">0</span></div>
+              <div>Dir: <span class="val" id="nav-dir">&mdash;</span></div>
+              <div>Sum: <span class="val" id="nav-sum">0, 0</span></div>
+              <div style="margin-top:6px;">
+                <label style="cursor:pointer;font-size:11px;display:flex;align-items:center;gap:4px;">
+                  <input type="checkbox" id="chk-invert-y" checked> Invert Y
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="sensor-section">
+          <h3>Button</h3>
+          <div id="button-state" style="padding:10px;border-radius:6px;background:#0a0a12;text-align:center;font-size:14px;font-weight:600;color:var(--muted);">&mdash;</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- HID Configuration + Gesture Mapper -->
+  <div class="card span-3" id="card-hid">
+    <h2>HID Gesture Mapper</h2>
+
+    <div style="display:grid;grid-template-columns:280px 1fr;gap:16px;">
+      <!-- Left: HID routing + mode -->
+      <div>
+        <div class="hid-section">
+          <div class="toggle-list">
+            <div class="toggle-row">
+              <span class="label">Gesture &rarr; HID</span>
+              <label class="toggle"><input type="checkbox" id="tog-gesture-hid" onchange="setFirmwareTarget('gesture_hid', this.checked)"><span class="slider"></span></label>
+            </div>
+            <div class="toggle-row">
+              <span class="label">Nav &rarr; HID</span>
+              <label class="toggle"><input type="checkbox" id="tog-nav-hid" onchange="setFirmwareTarget('nav_hid', this.checked)"><span class="slider"></span></label>
+            </div>
+            <div class="toggle-row">
+              <span class="label">Nav &rarr; App</span>
+              <label class="toggle"><input type="checkbox" id="tog-nav-app" onchange="setFirmwareTarget('nav_app', this.checked)"><span class="slider"></span></label>
+            </div>
+          </div>
+          <div style="font-size:10px;color:var(--warn);margin-top:8px;line-height:1.4;">
+            &#9888; Nav&rarr;HID has inverted Y-axis (firmware bug). Use <code>prodilink airmouse</code> instead &mdash;
+            it routes nav through the app and emits a virtual mouse with correct Y direction.
+          </div>
+        </div>
+        <div class="hid-section">
+          <div class="hid-row">
+            <label>Mapper Mode</label>
+            <select id="sel-mapper-mode" onchange="setMapperMode(this.value)">
+              <option value="0">Mouse</option>
+              <option value="1">Keyboard</option>
+            </select>
+          </div>
+        </div>
+        <div class="hid-section">
+          <div class="hid-btns">
+            <button class="btn sm" onclick="loadMapperFromDevice()">Load from Device</button>
+            <button class="btn sm primary" onclick="writeMapperToDevice()">Write to Device</button>
+          </div>
+          <div class="hid-btns" style="margin-top:6px;">
+            <button class="btn sm" onclick="downloadMapper()">Save .bin</button>
+            <button class="btn sm" onclick="loadMapperFile()">Load .bin</button>
+            <button class="btn sm danger" onclick="resetMapper()">Reset</button>
+          </div>
+          <input type="file" id="mapper-file-input" accept=".bin" style="display:none" onchange="handleMapperFile(event)">
+        </div>
+        <div class="mapper-note">
+          The band has a built-in BLE HID profile. When Gesture&rarr;HID is enabled, gestures send
+          keystrokes or mouse actions directly from the band firmware &mdash; no host software needed.
+          <br><br>
+          Load the current mapper from the device, edit gestures below, then write back.
+        </div>
+      </div>
+
+      <!-- Right: Mapper table -->
+      <div>
+        <div class="mapper-toolbar">
+          <span style="font-size:11px;color:var(--muted);">Editing:</span>
+          <select id="sel-mapper-edit-mode" onchange="switchMapperEditMode(this.value)" style="font-size:11px;">
+            <option value="mouse">Mouse Mapper</option>
+            <option value="keyboard">Keyboard Mapper</option>
+          </select>
+          <button class="btn sm" onclick="toggleMapperHex()" style="margin-left:auto;">Toggle Hex</button>
+        </div>
+        <div class="mapper-table-wrap">
+          <table class="mapper-table" id="mapper-table">
+            <thead><tr><th>#</th><th>Gesture</th><th>Action</th><th>Detail</th><th>Raw</th></tr></thead>
+            <tbody id="mapper-tbody"></tbody>
+          </table>
+        </div>
+        <div id="mapper-hex"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Device Settings -->
+  <div class="card span-2" id="card-settings">
+    <h2>Settings</h2>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px 24px;">
+      <div class="setting-row">
+        <label>Hand</label>
+        <select id="sel-hand" onchange="setHand(this.value)">
+          <option value="0">Left</option>
+          <option value="1">Right</option>
+        </select>
+      </div>
+      <div class="setting-row">
+        <label>Band Mode</label>
+        <select id="sel-band-mode" onchange="setBandMode(this.value)">
+          <option value="0">Mudra Band</option>
+          <option value="1">Mudra Link</option>
+        </select>
+      </div>
+      <div class="setting-row">
+        <label>Pointer X</label>
+        <input type="range" id="rng-ptr-x" min="1" max="255" value="50" oninput="ptrXVal.textContent=this.value" onchange="setPointerSpeed()">
+        <span class="val" id="ptrXVal">50</span>
+      </div>
+      <div class="setting-row">
+        <label>Pointer Y</label>
+        <input type="range" id="rng-ptr-y" min="1" max="255" value="50" oninput="ptrYVal.textContent=this.value" onchange="setPointerSpeed()">
+        <span class="val" id="ptrYVal">50</span>
+      </div>
+      <div class="setting-row">
+        <label>Scroll Speed</label>
+        <input type="range" id="rng-scroll" min="0" max="255" value="50" oninput="scrollVal.textContent=this.value" onchange="setScrollSpeed(this.value)">
+        <span class="val" id="scrollVal">50</span>
+      </div>
+      <div class="setting-row">
+        <label>HID Freq</label>
+        <input type="range" id="rng-hid-freq" min="1" max="255" value="7" oninput="hidFreqVal.textContent=this.value" onchange="setHidFreq(this.value)">
+        <span class="val" id="hidFreqVal">7</span>
+      </div>
+      <div class="setting-row">
+        <label>Scroll Dir</label>
+        <select id="sel-scroll-dir" onchange="setScrollDir(this.value)">
+          <option value="0">Normal</option>
+          <option value="255">Reverse</option>
+        </select>
+      </div>
+      <div class="setting-row">
+        <label>Actions</label>
+        <div class="hid-btns">
+          <button class="btn" onclick="refreshStatus()">Refresh</button>
+          <button class="btn" onclick="recenterIMU()">Recenter IMU</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Event Log -->
+  <div class="card" id="log-wrap">
+    <h2>Event Log <span style="cursor:pointer;margin-left:auto;font-size:10px;color:var(--muted)" onclick="clearLog()">clear</span></h2>
+    <div id="event-log"></div>
+  </div>
+
+</div>
+
+<script>
+// ==============================================================
+// Protocol Constants (from prodilink/protocol.py + commands.py)
+// ==============================================================
+
+const UUID = {
+  SVC_COMMAND:    '0000fff0-0000-1000-8000-00805f9b34fb',
+  SVC_BATTERY:    '0000180f-0000-1000-8000-00805f9b34fb',
+  SVC_INFO:       '0000180a-0000-1000-8000-00805f9b34fb',
+  COMMAND:        '0000fff1-0000-1000-8000-00805f9b34fb',
+  SNC:            '0000fff4-0000-1000-8000-00805f9b34fb',
+  IMU:            '0000fff5-0000-1000-8000-00805f9b34fb',
+  BATTERY:        '00002a19-0000-1000-8000-00805f9b34fb',
+  FW_VERSION:     '00002a26-0000-1000-8000-00805f9b34fb',
+  SERIAL_RIGHT:   '00002a25-0000-1000-8000-00805f9b34fb',
+  SERIAL_LEFT:    '00002a27-0000-1000-8000-00805f9b34fb',
+  CHARGING:       '00002a1a-0000-1000-8000-00805f9b34fb',
+};
+
+const CMD = {
+  ENABLE_SNC:         [0x06,0x00,0x01],
+  DISABLE_SNC:        [0x06,0x00,0x00],
+  ENABLE_GESTURE:     [0x07,0x08,0x01],
+  DISABLE_GESTURE:    [0x07,0x08,0x00],
+  ENABLE_PRESSURE:    [0x06,0x01,0x01],
+  DISABLE_PRESSURE:   [0x06,0x01,0x00],
+  ENABLE_NAV:         [0x07,0x07,0x01],
+  DISABLE_NAV:        [0x07,0x07,0x00],
+  ENABLE_IMU_ACC:     [0x07,0x03,0x01],
+  DISABLE_IMU_ACC:    [0x07,0x03,0x00],
+  ENABLE_IMU_GYRO:    [0x07,0x02,0x01],
+  DISABLE_IMU_GYRO:   [0x07,0x02,0x00],
+  ENABLE_IMU_QUAT:    [0x07,0x01,0x01],
+  DISABLE_IMU_QUAT:   [0x07,0x01,0x00],
+  ENABLE_AIRTOUCH:    [0x25,0x01],
+  DISABLE_AIRTOUCH:   [0x25,0x00],
+  GET_STATUS:         [0x75,0x01],
+  GET_AIRMOUSE:       [0x75,0x02],
+  GET_MOUSE_MAPPER:   [0x75,0x03,0x00],
+  GET_KB_MAPPER:      [0x75,0x03,0x01],
+  RESET_MAPPER:       [0x9a,0x01,0x00],
+  RECENTER_IMU:       [0x51,0x00],
+};
+
+const GESTURE_NAMES = [
+  'TAP','DOUBLE_TAP','TWIST','DOUBLE_TWIST',
+  'LEFT_PINCH','RIGHT_PINCH','UP_PINCH','DOWN_PINCH',
+  'REV_L_PINCH','REV_R_PINCH','REV_U_PINCH','REV_D_PINCH',
+  'REV_PINCH','REV_DBL_TAP','ROLL_LEFT','ROLL_RIGHT',
+  'PINCH_IN','PINCH_OUT','SHORT_TAP','REV_TAP',
+];
+
+const GESTURES = {};
+GESTURE_NAMES.forEach(function(n, i) { GESTURES[i] = n; });
+
+const NAV_DIR = {
+  0:'NONE', 1:'RIGHT', 2:'LEFT', 3:'UP', 4:'DOWN',
+  5:'ROLL_L', 6:'ROLL_R', 7:'INWARD', 8:'OUTWARD',
+};
+
+// Status byte indexes
+const GS = { QUAT:2, ACC:3, GYRO:4, NAV:12, GESTURE:13, SNC:19, PINCH_P:20, PRESSURE:23, AIRTOUCH:25 };
+const AS = { DEV_MODE:1, NAV_HID:2, NAV_APP:3, GESTURE_HID:4, MAPPER_MODE:5, HAND:9, PTR_X:10, PTR_Y:11, HID_FREQ:14, SCROLL_SPD:15, SCROLL_DIR:16, BAND_MODE:17 };
+
+// USB HID Keyboard keycodes (usage page 0x07)
+const HID_KEYS = [
+  [0x00, 'None'],
+  [0x04, 'A'], [0x05, 'B'], [0x06, 'C'], [0x07, 'D'], [0x08, 'E'], [0x09, 'F'],
+  [0x0A, 'G'], [0x0B, 'H'], [0x0C, 'I'], [0x0D, 'J'], [0x0E, 'K'], [0x0F, 'L'],
+  [0x10, 'M'], [0x11, 'N'], [0x12, 'O'], [0x13, 'P'], [0x14, 'Q'], [0x15, 'R'],
+  [0x16, 'S'], [0x17, 'T'], [0x18, 'U'], [0x19, 'V'], [0x1A, 'W'], [0x1B, 'X'],
+  [0x1C, 'Y'], [0x1D, 'Z'],
+  [0x1E, '1'], [0x1F, '2'], [0x20, '3'], [0x21, '4'], [0x22, '5'],
+  [0x23, '6'], [0x24, '7'], [0x25, '8'], [0x26, '9'], [0x27, '0'],
+  [0x28, 'Enter'], [0x29, 'Escape'], [0x2A, 'Backspace'], [0x2B, 'Tab'], [0x2C, 'Space'],
+  [0x2D, '-'], [0x2E, '='], [0x2F, '['], [0x30, ']'], [0x31, '\\'],
+  [0x33, ';'], [0x34, "'"], [0x35, '`'], [0x36, ','], [0x37, '.'], [0x38, '/'],
+  [0x39, 'Caps Lock'],
+  [0x3A, 'F1'], [0x3B, 'F2'], [0x3C, 'F3'], [0x3D, 'F4'], [0x3E, 'F5'], [0x3F, 'F6'],
+  [0x40, 'F7'], [0x41, 'F8'], [0x42, 'F9'], [0x43, 'F10'], [0x44, 'F11'], [0x45, 'F12'],
+  [0x46, 'Print Screen'], [0x47, 'Scroll Lock'], [0x48, 'Pause'],
+  [0x49, 'Insert'], [0x4A, 'Home'], [0x4B, 'Page Up'],
+  [0x4C, 'Delete'], [0x4D, 'End'], [0x4E, 'Page Down'],
+  [0x4F, 'Right Arrow'], [0x50, 'Left Arrow'], [0x51, 'Down Arrow'], [0x52, 'Up Arrow'],
+  [0x53, 'Num Lock'],
+  [0x54, 'Num /'], [0x55, 'Num *'], [0x56, 'Num -'], [0x57, 'Num +'], [0x58, 'Num Enter'],
+  [0x59, 'Num 1'], [0x5A, 'Num 2'], [0x5B, 'Num 3'], [0x5C, 'Num 4'], [0x5D, 'Num 5'],
+  [0x5E, 'Num 6'], [0x5F, 'Num 7'], [0x60, 'Num 8'], [0x61, 'Num 9'], [0x62, 'Num 0'],
+  [0xE8, 'Vol Mute'], [0xE9, 'Vol Up'], [0xEA, 'Vol Down'],
+  [0xB5, 'Media Next'], [0xB6, 'Media Prev'], [0xB7, 'Media Stop'], [0xCD, 'Media Play/Pause'],
+];
+
+const MOUSE_ACTIONS = [
+  [0x00, 'None'],
+  [0x01, 'Left Click'],
+  [0x02, 'Right Click'],
+  [0x04, 'Middle Click'],
+  [0x03, 'Double Click'],
+  [0x10, 'Scroll Up'],
+  [0x11, 'Scroll Down'],
+  [0x12, 'Scroll Left'],
+  [0x13, 'Scroll Right'],
+];
+
+// ==============================================================
+// State
+// ==============================================================
+
+let device = null;
+let server = null;
+let cmdChar = null;
+let generalStatusPending = false;  // separate flag for general status (0x01)
+let airMouseStatusPending = false; // separate flag for air mouse status (0x02)
+let gestureCount = 0;
+let navSumX = 0, navSumY = 0;
+let lastMapperData = null;
+let mapperResolve = null;
+let devInfo = { name:'\u2014', firmware:'\u2014', serial:'\u2014', battery:0, charging:false };
+
+// Current mapper edit state: 121 bytes (payload without tag)
+let mapperPayload = new Uint8Array(121);
+let mapperEditMode = 'mouse'; // 'mouse' or 'keyboard'
+const BYTES_PER_GESTURE = 6;
+
+// ==============================================================
+// Helpers
+// ==============================================================
+
+function el(id) { return document.getElementById(id); }
+
+function timeStr() {
+  const d = new Date();
+  return d.toLocaleTimeString('en-US', { hour12: false }) + '.' + String(d.getMilliseconds()).padStart(3,'0');
+}
+
+function signed16(low, high) {
+  const val = (high << 8) | low;
+  return val & 0x8000 ? val - 0x10000 : val;
+}
+
+function hex(arr) {
+  return Array.from(arr).map(function(b) { return b.toString(16).padStart(2,'0'); }).join(' ');
+}
+
+function hexDump(data) {
+  const lines = [];
+  for (let off = 0; off < data.length; off += 16) {
+    const chunk = data.slice(off, off + 16);
+    const hexPart = Array.from(chunk).map(function(b) { return b.toString(16).padStart(2,'0'); }).join(' ');
+    const ascPart = Array.from(chunk).map(function(b) { return b >= 32 && b < 127 ? String.fromCharCode(b) : '.'; }).join('');
+    lines.push(off.toString(16).padStart(4,'0') + '  ' + hexPart.padEnd(48) + '  ' + ascPart);
+  }
+  return lines.join('\n');
+}
+
+function sleep(ms) { return new Promise(function(r) { setTimeout(r, ms); }); }
+
+// ==============================================================
+// Logging (safe DOM construction)
+// ==============================================================
+
+function log(level, msg) {
+  const logEl = el('event-log');
+  const line = document.createElement('div');
+  line.className = 'log-line';
+
+  const ts = document.createElement('span');
+  ts.className = 'ts';
+  ts.textContent = timeStr();
+
+  const tag = document.createElement('span');
+  tag.className = 'tag ' + level;
+  tag.textContent = level.toUpperCase();
+
+  const msgEl = document.createElement('span');
+  msgEl.className = 'msg';
+  msgEl.textContent = msg;
+
+  line.appendChild(ts);
+  line.appendChild(tag);
+  line.appendChild(msgEl);
+  logEl.appendChild(line);
+  logEl.scrollTop = logEl.scrollHeight;
+  while (logEl.children.length > 200) logEl.removeChild(logEl.firstChild);
+}
+
+function clearLog() { el('event-log').replaceChildren(); }
+
+// ==============================================================
+// Connection
+// ==============================================================
+
+async function toggleConnection() {
+  if (device && device.gatt.connected) {
+    device.gatt.disconnect();
+    return;
+  }
+  await connectDevice();
+}
+
+async function connectDevice() {
+  try {
+    setConnState('connecting');
+    log('info', 'Requesting BLE device...');
+
+    device = await navigator.bluetooth.requestDevice({
+      filters: [{ namePrefix: 'Mudra' }],
+      optionalServices: [UUID.SVC_COMMAND, UUID.SVC_BATTERY, UUID.SVC_INFO],
+    });
+
+    device.addEventListener('gattserverdisconnected', onDisconnect);
+    log('info', 'Selected: ' + (device.name || 'unknown'));
+
+    server = await device.gatt.connect();
+    setConnState('connected');
+    log('info', 'GATT connected');
+
+    await setupCharacteristics();
+    await readDeviceInfo();
+    await sleep(200);
+    await refreshStatus();
+
+  } catch (e) {
+    log('err', 'Connection failed: ' + e.message);
+    setConnState('disconnected');
+  }
+}
+
+function onDisconnect() {
+  setConnState('disconnected');
+  log('warn', 'Device disconnected');
+  cmdChar = null;
+  server = null;
+  el('device-brief').textContent = '';
+  el('info-grid').style.display = 'none';
+  el('empty-state').style.display = '';
+}
+
+async function setupCharacteristics() {
+  const cmdSvc = await server.getPrimaryService(UUID.SVC_COMMAND);
+
+  cmdChar = await cmdSvc.getCharacteristic(UUID.COMMAND);
+  await cmdChar.startNotifications();
+  cmdChar.addEventListener('characteristicvaluechanged', onCommandNotify);
+  log('info', 'Subscribed: COMMAND');
+
+  try {
+    const imuChar = await cmdSvc.getCharacteristic(UUID.IMU);
+    await imuChar.startNotifications();
+    imuChar.addEventListener('characteristicvaluechanged', onIMUNotify);
+    log('info', 'Subscribed: IMU');
+  } catch(e) { log('warn', 'IMU char not available'); }
+
+  try {
+    const sncChar = await cmdSvc.getCharacteristic(UUID.SNC);
+    await sncChar.startNotifications();
+    sncChar.addEventListener('characteristicvaluechanged', onSNCNotify);
+    log('info', 'Subscribed: SNC');
+  } catch(e) { log('warn', 'SNC char not available'); }
+
+  try {
+    const batSvc = await server.getPrimaryService(UUID.SVC_BATTERY);
+    const batChar = await batSvc.getCharacteristic(UUID.BATTERY);
+    await batChar.startNotifications();
+    batChar.addEventListener('characteristicvaluechanged', function(e) {
+      updateBattery(new Uint8Array(e.target.value.buffer)[0]);
+    });
+    log('info', 'Subscribed: BATTERY');
+  } catch(e) { log('warn', 'Battery service not available'); }
+
+  try {
+    const batSvc = await server.getPrimaryService(UUID.SVC_BATTERY);
+    const chgChar = await batSvc.getCharacteristic(UUID.CHARGING);
+    await chgChar.startNotifications();
+    chgChar.addEventListener('characteristicvaluechanged', function(e) {
+      updateCharging(new Uint8Array(e.target.value.buffer)[0] === 0x7B);
+    });
+  } catch(e) { /* charging char might not be in battery svc */ }
+}
+
+// ==============================================================
+// Device Info
+// ==============================================================
+
+async function readDeviceInfo() {
+  devInfo.name = device.name || '\u2014';
+
+  try {
+    const infoSvc = await server.getPrimaryService(UUID.SVC_INFO);
+    const fwChar = await infoSvc.getCharacteristic(UUID.FW_VERSION);
+    const fwVal = await fwChar.readValue();
+    devInfo.firmware = new TextDecoder().decode(fwVal);
+    log('info', 'Firmware: ' + devInfo.firmware);
+  } catch(e) { log('warn', 'Could not read firmware version'); }
+
+  try {
+    const infoSvc = await server.getPrimaryService(UUID.SVC_INFO);
+    try {
+      const srChar = await infoSvc.getCharacteristic(UUID.SERIAL_RIGHT);
+      const srVal = await srChar.readValue();
+      const right = parseInt(new TextDecoder().decode(srVal), 16) || 0;
+      const slChar = await infoSvc.getCharacteristic(UUID.SERIAL_LEFT);
+      const slVal = await slChar.readValue();
+      const left = (parseInt(new TextDecoder().decode(slVal), 16) || 0) * 1000000;
+      devInfo.serial = String(left + right);
+    } catch(e) {}
+  } catch(e) {}
+
+  try {
+    const batSvc = await server.getPrimaryService(UUID.SVC_BATTERY);
+    const batChar = await batSvc.getCharacteristic(UUID.BATTERY);
+    const batVal = await batChar.readValue();
+    devInfo.battery = new Uint8Array(batVal.buffer)[0];
+  } catch(e) {}
+
+  try {
+    const batSvc = await server.getPrimaryService(UUID.SVC_BATTERY);
+    const chgChar = await batSvc.getCharacteristic(UUID.CHARGING);
+    const chgVal = await chgChar.readValue();
+    devInfo.charging = new Uint8Array(chgVal.buffer)[0] === 0x7B;
+  } catch(e) {}
+
+  renderDeviceInfo();
+}
+
+function renderDeviceInfo() {
+  el('empty-state').style.display = 'none';
+  el('info-grid').style.display = '';
+  el('info-name').textContent = devInfo.name;
+  el('info-fw').textContent = devInfo.firmware;
+  el('info-serial').textContent = devInfo.serial;
+  el('info-battery').textContent = devInfo.battery + '%' + (devInfo.charging ? ' \u26A1' : '');
+  const fill = el('battery-fill');
+  fill.style.width = devInfo.battery + '%';
+  fill.style.background = devInfo.battery < 20 ? 'var(--err)' : 'var(--accent)';
+  el('device-brief').textContent = devInfo.name + ' \u2022 FW ' + devInfo.firmware + ' \u2022 ' + devInfo.battery + '%';
+}
+
+function updateBattery(level) { devInfo.battery = level; renderDeviceInfo(); }
+function updateCharging(charging) { devInfo.charging = charging; renderDeviceInfo(); }
+
+// ==============================================================
+// Command Writing
+// ==============================================================
+
+async function writeCmd(bytes) {
+  if (!cmdChar) { log('warn', 'Not connected'); return false; }
+  const arr = new Uint8Array(bytes);
+  log('data', 'TX [' + arr.length + 'b]: ' + hex(arr));
+  try {
+    await cmdChar.writeValueWithResponse(arr);
+    return true;
+  } catch(e) {
+    try {
+      await cmdChar.writeValueWithoutResponse(arr);
+      return true;
+    } catch(e2) {
+      log('err', 'Write failed: ' + e2.message);
+      return false;
+    }
+  }
+}
+
+// ==============================================================
+// Notification Handlers
+// ==============================================================
+
+function onCommandNotify(event) {
+  const data = new Uint8Array(event.target.value.buffer);
+  if (data.length < 1) return;
+  const tag = data[0];
+
+  if (tag === 0x61 && data.length >= 2) {
+    const name = GESTURES[data[1]] || ('UNKNOWN(0x' + data[1].toString(16) + ')');
+    onGesture(name);
+    return;
+  }
+  if (tag === 0x59 && data.length >= 2 && data[1] === 0x01) { onButton('release'); return; }
+  if (tag === 0x60 && data.length >= 2) { onPressure(data[1]); return; }
+  if (tag === 0x64 && data.length >= 5) { onNavDelta(signed16(data[1], data[2]), signed16(data[3], data[4])); return; }
+  if (tag === 0x65 && data.length >= 2) { onNavDirection(data[1]); return; }
+  if (tag === 0x01 && data.length >= 2) { onGeneralStatus(data); return; }
+  if (tag === 0x02 && data.length >= 2) { onAirMouseStatus(data); return; }
+  if (tag === 0x03 && data.length === 122) { onMapperData(data); return; }
+  if (tag === 0x63) { log('err', 'FIRMWARE CRASH reported'); return; }
+  if (tag === 0xbb) { return; }
+
+  log('data', 'CMD 0x' + tag.toString(16).padStart(2,'0') + ' [' + data.length + 'b]: ' + hex(data.slice(0,16)));
+}
+
+function onIMUNotify(event) {
+  const data = new Uint8Array(event.target.value.buffer);
+  const view = new DataView(event.target.value.buffer);
+
+  if (data.length >= 12) {
+    // Full 6-axis packet: accel (ax,ay,az) + gyro (gx,gy,gz)
+    updateIMU(
+      view.getInt16(0, true), view.getInt16(2, true), view.getInt16(4, true),
+      view.getInt16(6, true), view.getInt16(8, true), view.getInt16(10, true)
+    );
+  } else if (data.length >= 6) {
+    // 3-axis packet: either accel-only or gyro-only
+    const v0 = view.getInt16(0, true);
+    const v1 = view.getInt16(2, true);
+    const v2 = view.getInt16(4, true);
+    const accOn = el('tog-imu-acc').checked;
+    const gyroOn = el('tog-imu-gyro').checked;
+    if (accOn && !gyroOn) {
+      updateIMU(v0, v1, v2, 0, 0, 0);
+    } else if (gyroOn && !accOn) {
+      updateIMU(0, 0, 0, v0, v1, v2);
+    } else {
+      // Both on but short packet? Treat as accel
+      updateIMU(v0, v1, v2, 0, 0, 0);
+    }
+  }
+  // else: too short, ignore
+}
+
+function onSNCNotify(event) { /* raw SNC */ }
+
+// ==============================================================
+// Event Handlers
+// ==============================================================
+
+function onGesture(name) {
+  gestureCount++;
+  const display = el('gesture-display');
+  display.textContent = name;
+  display.classList.add('flash');
+  setTimeout(function() { display.classList.remove('flash'); }, 200);
+
+  const feed = el('gesture-feed');
+  const item = document.createElement('div');
+  item.className = 'gesture-item';
+
+  const numSpan = document.createElement('span');
+  numSpan.className = 'num';
+  numSpan.textContent = '#' + gestureCount;
+
+  const nameSpan = document.createElement('span');
+  nameSpan.className = 'name';
+  nameSpan.textContent = name;
+
+  const timeSpan = document.createElement('span');
+  timeSpan.className = 'time';
+  timeSpan.textContent = timeStr();
+
+  item.appendChild(numSpan);
+  item.appendChild(nameSpan);
+  item.appendChild(timeSpan);
+  feed.insertBefore(item, feed.firstChild);
+  while (feed.children.length > 50) feed.removeChild(feed.lastChild);
+
+  log('info', 'Gesture: ' + name);
+  if (name === 'TAP' || name === 'SHORT_TAP') onButton('press');
+}
+
+function onButton(state) {
+  const btn = el('button-state');
+  if (state === 'press') {
+    btn.textContent = 'PRESSED';
+    btn.style.color = 'var(--accent)';
+    btn.style.background = 'var(--accent-dim)';
+  } else {
+    btn.textContent = 'RELEASED';
+    btn.style.color = 'var(--muted)';
+    btn.style.background = '#0a0a12';
+  }
+}
+
+function onPressure(val) {
+  const pct = Math.min(100, val);
+  el('pressure-bar').style.width = pct + '%';
+  el('pressure-val').textContent = pct + '%';
+}
+
+function onNavDelta(dx, dy) {
+  if (el('chk-invert-y').checked) dy = -dy;
+  navSumX += dx; navSumY += dy;
+  el('nav-dx').textContent = dx;
+  el('nav-dy').textContent = dy;
+  el('nav-sum').textContent = navSumX + ', ' + navSumY;
+  drawNavCanvas(dx, dy);
+}
+
+function onNavDirection(dir) {
+  el('nav-dir').textContent = NAV_DIR[dir] || ('? (' + dir + ')');
+}
+
+// Exponential moving average for IMU smoothing
+const imuSmooth = { ax:0, ay:0, az:0, gx:0, gy:0, gz:0 };
+const IMU_ALPHA = 0.15; // 0 = frozen, 1 = raw (no smoothing)
+
+function updateIMU(ax, ay, az, gx, gy, gz) {
+  imuSmooth.ax += IMU_ALPHA * (ax - imuSmooth.ax);
+  imuSmooth.ay += IMU_ALPHA * (ay - imuSmooth.ay);
+  imuSmooth.az += IMU_ALPHA * (az - imuSmooth.az);
+  imuSmooth.gx += IMU_ALPHA * (gx - imuSmooth.gx);
+  imuSmooth.gy += IMU_ALPHA * (gy - imuSmooth.gy);
+  imuSmooth.gz += IMU_ALPHA * (gz - imuSmooth.gz);
+  const m = 32768;
+  setAxisBar('acc-x', imuSmooth.ax, m); setAxisBar('acc-y', imuSmooth.ay, m); setAxisBar('acc-z', imuSmooth.az, m);
+  setAxisBar('gyr-x', imuSmooth.gx, m); setAxisBar('gyr-y', imuSmooth.gy, m); setAxisBar('gyr-z', imuSmooth.gz, m);
+}
+
+function setAxisBar(id, val, max) {
+  const bar = el(id + '-bar');
+  const valEl = el(id + '-val');
+  const pct = Math.abs(val) / max * 50;
+  if (val >= 0) { bar.style.left = '50%'; bar.style.width = pct + '%'; }
+  else { bar.style.left = (50 - pct) + '%'; bar.style.width = pct + '%'; }
+  valEl.textContent = val;
+}
+
+function drawNavCanvas(dx, dy) {
+  const c = el('nav-canvas');
+  const ctx = c.getContext('2d');
+  const cx = c.width/2, cy = c.height/2;
+  ctx.fillStyle = 'rgba(10,10,18,0.3)';
+  ctx.fillRect(0,0,c.width,c.height);
+  ctx.strokeStyle = '#1a1a2e'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(cx,0); ctx.lineTo(cx,c.height); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(0,cy); ctx.lineTo(c.width,cy); ctx.stroke();
+  ctx.beginPath(); ctx.arc(cx,cy,50,0,Math.PI*2); ctx.stroke();
+  const scale = 2;
+  const ex = cx + Math.max(-60, Math.min(60, dx * scale));
+  const ey = cy + Math.max(-60, Math.min(60, dy * scale));
+  ctx.strokeStyle = '#00d4aa'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(cx,cy); ctx.lineTo(ex,ey); ctx.stroke();
+  ctx.fillStyle = '#00d4aa';
+  ctx.beginPath(); ctx.arc(ex,ey,4,0,Math.PI*2); ctx.fill();
+}
+
+// ==============================================================
+// Status Parsing
+// ==============================================================
+
+function onGeneralStatus(data) {
+  log('data', 'General status (' + data.length + 'b)');
+  if (!generalStatusPending) return; // ignore unsolicited status (would reset toggles)
+  generalStatusPending = false;
+  if (data.length > GS.SNC)      el('tog-snc').checked = data[GS.SNC] === 1;
+  if (data.length > GS.GESTURE)  el('tog-gesture').checked = data[GS.GESTURE] === 1;
+  if (data.length > GS.PRESSURE) el('tog-pressure').checked = data[GS.PRESSURE] === 1;
+  if (data.length > GS.NAV)      el('tog-nav').checked = data[GS.NAV] === 1;
+  if (data.length > GS.ACC)      el('tog-imu-acc').checked = data[GS.ACC] === 1;
+  if (data.length > GS.GYRO)     el('tog-imu-gyro').checked = data[GS.GYRO] === 1;
+  if (data.length > GS.QUAT)     el('tog-imu-quat').checked = data[GS.QUAT] === 1;
+  if (data.length > GS.AIRTOUCH) el('tog-airtouch').checked = data[GS.AIRTOUCH] === 1;
+}
+
+function onAirMouseStatus(data) {
+  log('data', 'Air mouse status (' + data.length + 'b)');
+  if (!airMouseStatusPending) return; // ignore unsolicited
+  airMouseStatusPending = false;
+  if (data.length > AS.GESTURE_HID) el('tog-gesture-hid').checked = data[AS.GESTURE_HID] === 1;
+  if (data.length > AS.NAV_HID)     el('tog-nav-hid').checked = data[AS.NAV_HID] === 1;
+  if (data.length > AS.NAV_APP)     el('tog-nav-app').checked = data[AS.NAV_APP] === 1;
+  if (data.length > AS.MAPPER_MODE) el('sel-mapper-mode').value = data[AS.MAPPER_MODE];
+  if (data.length > AS.HAND)        el('sel-hand').value = data[AS.HAND];
+  if (data.length > AS.BAND_MODE)   el('sel-band-mode').value = data[AS.BAND_MODE];
+  if (data.length > AS.PTR_X) { el('rng-ptr-x').value = data[AS.PTR_X]; el('ptrXVal').textContent = data[AS.PTR_X]; }
+  if (data.length > AS.PTR_Y) { el('rng-ptr-y').value = data[AS.PTR_Y]; el('ptrYVal').textContent = data[AS.PTR_Y]; }
+  if (data.length > AS.SCROLL_SPD) { el('rng-scroll').value = data[AS.SCROLL_SPD]; el('scrollVal').textContent = data[AS.SCROLL_SPD]; }
+  if (data.length > AS.HID_FREQ) { el('rng-hid-freq').value = data[AS.HID_FREQ]; el('hidFreqVal').textContent = data[AS.HID_FREQ]; }
+  if (data.length > AS.SCROLL_DIR) el('sel-scroll-dir').value = data[AS.SCROLL_DIR] === 0 ? '0' : '255';
+}
+
+function onMapperData(data) {
+  lastMapperData = data;
+  log('info', 'Mapper data received (' + data.length + 'b)');
+
+  // Store payload (skip tag byte 0x03)
+  mapperPayload = new Uint8Array(data.slice(1));
+  renderMapperTable();
+
+  const hexEl = el('mapper-hex');
+  hexEl.classList.add('visible');
+  hexEl.textContent = hexDump(data);
+  if (mapperResolve) { mapperResolve(data); mapperResolve = null; }
+}
+
+// ==============================================================
+// Feature Control (with dependency handling)
+// ==============================================================
+
+async function toggleFeature(feat, on) {
+  const map = {
+    snc:      [CMD.ENABLE_SNC, CMD.DISABLE_SNC],
+    gesture:  [CMD.ENABLE_GESTURE, CMD.DISABLE_GESTURE],
+    pressure: [CMD.ENABLE_PRESSURE, CMD.DISABLE_PRESSURE],
+    nav:      [CMD.ENABLE_NAV, CMD.DISABLE_NAV],
+    imu_acc:  [CMD.ENABLE_IMU_ACC, CMD.DISABLE_IMU_ACC],
+    imu_gyro: [CMD.ENABLE_IMU_GYRO, CMD.DISABLE_IMU_GYRO],
+    imu_quat: [CMD.ENABLE_IMU_QUAT, CMD.DISABLE_IMU_QUAT],
+    airtouch: [CMD.ENABLE_AIRTOUCH, CMD.DISABLE_AIRTOUCH],
+  };
+  const cmd = map[feat];
+  if (!cmd) return;
+
+  // Features that require SNC to be on first
+  const needsSNC = ['gesture', 'pressure', 'nav'];
+
+  if (on && needsSNC.includes(feat)) {
+    const sncToggle = el('tog-snc');
+    if (!sncToggle.checked) {
+      log('info', 'Auto-enabling SNC (required for ' + feat + ')');
+      await writeCmd(CMD.ENABLE_SNC);
+      sncToggle.checked = true;
+      await sleep(150);
+    }
+  }
+
+  const ok = await writeCmd(on ? cmd[0] : cmd[1]);
+  if (ok) {
+    log('info', feat + ': ' + (on ? 'enabled' : 'disabled'));
+  } else {
+    log('err', feat + ': command failed');
+    // Revert toggle since command didn't go through
+    const togMap = {
+      snc: 'tog-snc', gesture: 'tog-gesture', pressure: 'tog-pressure',
+      nav: 'tog-nav', imu_acc: 'tog-imu-acc', imu_gyro: 'tog-imu-gyro',
+      imu_quat: 'tog-imu-quat', airtouch: 'tog-airtouch',
+    };
+    if (togMap[feat]) el(togMap[feat]).checked = !on;
+  }
+}
+
+// ==============================================================
+// HID Configuration
+// ==============================================================
+
+async function setFirmwareTarget(target, active) {
+  const targetMap = { nav_app: 0, nav_hid: 1, gesture_hid: 2 };
+  const t = targetMap[target];
+  if (t === undefined) return;
+  await writeCmd([0x55, t, active ? 1 : 0]);
+  log('info', 'FW target ' + target + ': ' + (active ? 'on' : 'off'));
+}
+
+async function setMapperMode(mode) {
+  await writeCmd([0x9a, parseInt(mode), 0x00]);
+  log('info', 'Mapper mode: ' + (mode === '0' ? 'mouse' : 'keyboard'));
+}
+
+async function resetMapper() {
+  if (!confirm('Reset HID mapper to factory defaults?')) return;
+  await writeCmd(CMD.RESET_MAPPER);
+  log('info', 'Mapper reset to defaults');
+  await sleep(300);
+  await writeCmd(CMD.GET_AIRMOUSE);
+}
+
+// ==============================================================
+// Gesture Mapper
+// ==============================================================
+
+function buildMapperTable() {
+  const tbody = el('mapper-tbody');
+  tbody.replaceChildren();
+
+  for (let i = 0; i < 20; i++) {
+    const tr = document.createElement('tr');
+
+    // Index
+    const tdIdx = document.createElement('td');
+    tdIdx.textContent = i.toString(16).padStart(2, '0');
+    tdIdx.style.color = 'var(--muted)';
+    tdIdx.style.fontSize = '10px';
+    tr.appendChild(tdIdx);
+
+    // Gesture name
+    const tdName = document.createElement('td');
+    tdName.className = 'gesture-name';
+    tdName.textContent = GESTURE_NAMES[i] || '?';
+    tr.appendChild(tdName);
+
+    // Action selector
+    const tdAction = document.createElement('td');
+    const actionSel = document.createElement('select');
+    actionSel.id = 'mapper-action-' + i;
+    actionSel.dataset.index = i;
+    actionSel.addEventListener('change', onMapperActionChange);
+
+    if (mapperEditMode === 'keyboard') {
+      HID_KEYS.forEach(function(entry) {
+        const opt = document.createElement('option');
+        opt.value = entry[0];
+        opt.textContent = entry[1];
+        actionSel.appendChild(opt);
+      });
+    } else {
+      MOUSE_ACTIONS.forEach(function(entry) {
+        const opt = document.createElement('option');
+        opt.value = entry[0];
+        opt.textContent = entry[1];
+        actionSel.appendChild(opt);
+      });
+    }
+    tdAction.appendChild(actionSel);
+    tr.appendChild(tdAction);
+
+    // Detail (modifiers for keyboard)
+    const tdDetail = document.createElement('td');
+    if (mapperEditMode === 'keyboard') {
+      const modDiv = document.createElement('div');
+      modDiv.style.display = 'flex';
+      modDiv.style.gap = '6px';
+      modDiv.style.fontSize = '10px';
+      ['Ctrl', 'Shift', 'Alt', 'GUI'].forEach(function(name, bit) {
+        const lbl = document.createElement('label');
+        lbl.style.display = 'flex';
+        lbl.style.alignItems = 'center';
+        lbl.style.gap = '2px';
+        lbl.style.cursor = 'pointer';
+        lbl.style.color = 'var(--muted)';
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.id = 'mapper-mod-' + i + '-' + bit;
+        cb.dataset.index = i;
+        cb.dataset.bit = bit;
+        cb.addEventListener('change', onMapperModChange);
+        cb.style.width = '12px';
+        cb.style.height = '12px';
+        lbl.appendChild(cb);
+        const span = document.createElement('span');
+        span.textContent = name;
+        lbl.appendChild(span);
+        modDiv.appendChild(lbl);
+      });
+      tdDetail.appendChild(modDiv);
+    } else {
+      const span = document.createElement('span');
+      span.style.fontSize = '10px';
+      span.style.color = 'var(--muted)';
+      span.textContent = '\u2014';
+      span.id = 'mapper-detail-' + i;
+      tdDetail.appendChild(span);
+    }
+    tr.appendChild(tdDetail);
+
+    // Raw bytes
+    const tdRaw = document.createElement('td');
+    const rawSpan = document.createElement('span');
+    rawSpan.className = 'hex-bytes';
+    rawSpan.id = 'mapper-raw-' + i;
+    rawSpan.textContent = '00 00 00 00 00 00';
+    tdRaw.appendChild(rawSpan);
+    tr.appendChild(tdRaw);
+
+    tbody.appendChild(tr);
+  }
+}
+
+function renderMapperTable() {
+  // Update the table to reflect current mapperPayload
+  for (let i = 0; i < 20; i++) {
+    const offset = i * BYTES_PER_GESTURE;
+    const entry = mapperPayload.slice(offset, offset + BYTES_PER_GESTURE);
+
+    // Update raw hex display
+    const rawEl = el('mapper-raw-' + i);
+    if (rawEl) {
+      rawEl.textContent = Array.from(entry).map(function(b) { return b.toString(16).padStart(2,'0'); }).join(' ');
+    }
+
+    // Update action selector
+    const actionSel = el('mapper-action-' + i);
+    if (actionSel) {
+      if (mapperEditMode === 'keyboard') {
+        // For keyboard: byte[0] = modifier, byte[1] = keycode
+        actionSel.value = entry[1];
+        // Update modifier checkboxes
+        for (let bit = 0; bit < 4; bit++) {
+          const cb = el('mapper-mod-' + i + '-' + bit);
+          if (cb) cb.checked = (entry[0] & (1 << bit)) !== 0;
+        }
+      } else {
+        // For mouse: byte[0] = action code
+        actionSel.value = entry[0];
+      }
+    }
+  }
+}
+
+function onMapperActionChange(e) {
+  const idx = parseInt(e.target.dataset.index);
+  const val = parseInt(e.target.value);
+  const offset = idx * BYTES_PER_GESTURE;
+
+  if (mapperEditMode === 'keyboard') {
+    mapperPayload[offset + 1] = val; // keycode at byte[1]
+  } else {
+    mapperPayload[offset] = val; // mouse action at byte[0]
+  }
+  renderMapperTable();
+}
+
+function onMapperModChange(e) {
+  const idx = parseInt(e.target.dataset.index);
+  const bit = parseInt(e.target.dataset.bit);
+  const offset = idx * BYTES_PER_GESTURE;
+
+  if (e.target.checked) {
+    mapperPayload[offset] |= (1 << bit);
+  } else {
+    mapperPayload[offset] &= ~(1 << bit);
+  }
+  renderMapperTable();
+}
+
+function switchMapperEditMode(mode) {
+  mapperEditMode = mode;
+  buildMapperTable();
+  renderMapperTable();
+}
+
+function toggleMapperHex() {
+  const hexEl = el('mapper-hex');
+  if (hexEl.classList.contains('visible')) {
+    hexEl.classList.remove('visible');
+  } else {
+    hexEl.classList.add('visible');
+    if (lastMapperData) {
+      hexEl.textContent = hexDump(lastMapperData);
+    } else {
+      // Show current edit payload with 0x03 tag prepended
+      const full = new Uint8Array(122);
+      full[0] = 0x03;
+      full.set(mapperPayload, 1);
+      hexEl.textContent = hexDump(full);
+    }
+  }
+}
+
+async function loadMapperFromDevice() {
+  const cmd = mapperEditMode === 'keyboard' ? CMD.GET_KB_MAPPER : CMD.GET_MOUSE_MAPPER;
+  log('info', 'Requesting ' + mapperEditMode + ' mapper data...');
+  const promise = new Promise(function(resolve, reject) {
+    mapperResolve = resolve;
+    setTimeout(function() { mapperResolve = null; reject(new Error('timeout')); }, 5000);
+  });
+  await writeCmd(cmd);
+  try {
+    await promise;
+    log('info', 'Mapper loaded into editor');
+  } catch(e) {
+    log('warn', 'No mapper data response (timeout). Make sure SNC + Gestures are enabled.');
+  }
+}
+
+async function writeMapperToDevice() {
+  if (!confirm('Write current mapper configuration to device?')) return;
+
+  // Build the UPDATE_HID_MAPPING command: [0x92, 0x03, ...payload]
+  const cmd = new Uint8Array(2 + mapperPayload.length);
+  cmd[0] = 0x92;
+  cmd[1] = 0x03;
+  cmd.set(mapperPayload, 2);
+
+  log('info', 'Writing ' + mapperPayload.length + ' bytes of mapper data...');
+  const ok = await writeCmd(cmd);
+  if (ok) {
+    log('info', 'Mapper data written to device');
+    // Verify by reading back
+    await sleep(300);
+    await loadMapperFromDevice();
+  }
+}
+
+function downloadMapper() {
+  const full = new Uint8Array(122);
+  full[0] = 0x03;
+  full.set(mapperPayload, 1);
+  const blob = new Blob([full], { type: 'application/octet-stream' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'mudra_mapper_' + mapperEditMode + '_' + Date.now() + '.bin';
+  a.click();
+  URL.revokeObjectURL(url);
+  log('info', 'Saved 122 bytes (' + mapperEditMode + ' mapper)');
+}
+
+function loadMapperFile() { el('mapper-file-input').click(); }
+
+async function handleMapperFile(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const buf = await file.arrayBuffer();
+  let payload = new Uint8Array(buf);
+  log('info', 'Loaded ' + payload.length + ' bytes from ' + file.name);
+
+  if (payload.length === 122 && payload[0] === 0x03) {
+    payload = payload.slice(1);
+    log('info', 'Stripped 0x03 tag prefix');
+  }
+
+  if (payload.length === 121) {
+    mapperPayload = payload;
+    renderMapperTable();
+    log('info', 'Mapper loaded into editor from file');
+  } else {
+    log('warn', 'Unexpected payload size: ' + payload.length + ' (expected 121 bytes)');
+  }
+  event.target.value = '';
+}
+
+// ==============================================================
+// Settings
+// ==============================================================
+
+async function setHand(val) { await writeCmd([0x14, parseInt(val)]); log('info', 'Hand: ' + (val==='0'?'left':'right')); }
+async function setBandMode(val) { await writeCmd([0xa0, parseInt(val)]); log('info', 'Band mode: ' + (val==='0'?'mudra_band':'mudra_link')); }
+async function setPointerSpeed() { const x=parseInt(el('rng-ptr-x').value), y=parseInt(el('rng-ptr-y').value); await writeCmd([0x44,0x00,x,0x00,y]); log('info','Pointer speed: '+x+', '+y); }
+async function setScrollSpeed(val) { await writeCmd([0x58, parseInt(val), 0x00]); log('info', 'Scroll speed: ' + val); }
+async function setHidFreq(val) { await writeCmd([0x48, 0x07, parseInt(val)]); log('info', 'HID frequency: ' + val); }
+async function setScrollDir(val) { await writeCmd([0x58, 0x01, parseInt(val)]); log('info', 'Scroll direction: ' + (val==='0'?'normal':'reverse')); }
+async function refreshStatus() { generalStatusPending = true; airMouseStatusPending = true; await writeCmd(CMD.GET_STATUS); await sleep(200); await writeCmd(CMD.GET_AIRMOUSE); log('info', 'Status refreshed'); }
+async function recenterIMU() { await writeCmd(CMD.RECENTER_IMU); log('info', 'IMU recentered'); }
+
+// ==============================================================
+// UI State
+// ==============================================================
+
+function setConnState(state) {
+  const dot = el('conn-dot');
+  const text = el('conn-text');
+  const btn = el('btn-connect');
+  dot.className = state;
+  text.textContent = state === 'connected' ? 'Connected' : state === 'connecting' ? 'Connecting...' : 'Disconnected';
+  btn.textContent = state === 'connected' ? 'Disconnect' : 'Connect';
+  btn.className = state === 'connected' ? 'btn danger' : 'btn primary';
+}
+
+// ==============================================================
+// Init
+// ==============================================================
+
+(function() {
+  // Init nav canvas
+  const c = el('nav-canvas');
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#0a0a12';
+  ctx.fillRect(0,0,c.width,c.height);
+  ctx.strokeStyle = '#1a1a2e'; ctx.lineWidth = 1;
+  const cx = c.width/2, cy = c.height/2;
+  ctx.beginPath(); ctx.moveTo(cx,0); ctx.lineTo(cx,c.height); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(0,cy); ctx.lineTo(c.width,cy); ctx.stroke();
+  ctx.beginPath(); ctx.arc(cx,cy,50,0,Math.PI*2); ctx.stroke();
+
+  // Init mapper table
+  buildMapperTable();
+
+  if (!navigator.bluetooth) {
+    log('err', 'Web Bluetooth not available. Use Chrome/Edge and serve via localhost.');
+    el('btn-connect').disabled = true;
+  } else {
+    log('info', 'Web Bluetooth available. Click Connect to pair your Mudra Link.');
+  }
+})();
+</script>
+
+</body>
+</html>

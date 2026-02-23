@@ -1,0 +1,94 @@
+{
+  "device_name": "mudra",
+  "hand": "right",
+  "bindings": {
+    "TAP": {
+      "action": "key",
+      "keys": [
+        "space"
+      ]
+    },
+    "DOUBLE_TAP": {
+      "action": "key",
+      "keys": [
+        "enter"
+      ]
+    },
+    "TWIST": {
+      "action": "key",
+      "keys": [
+        "escape"
+      ]
+    },
+    "LEFT_PINCH": {
+      "action": "key",
+      "keys": [
+        "left"
+      ]
+    },
+    "RIGHT_PINCH": {
+      "action": "key",
+      "keys": [
+        "right"
+      ]
+    },
+    "UP_PINCH": {
+      "action": "key",
+      "keys": [
+        "up"
+      ]
+    },
+    "DOWN_PINCH": {
+      "action": "key",
+      "keys": [
+        "down"
+      ]
+    },
+    "DOUBLE_TWIST": {
+      "action": "key",
+      "keys": [
+        "leftalt",
+        "tab"
+      ]
+    },
+    "PINCH_ROLL_LEFT": {
+      "action": "key",
+      "keys": [
+        "volumedown"
+      ]
+    },
+    "PINCH_ROLL_RIGHT": {
+      "action": "key",
+      "keys": [
+        "volumeup"
+      ]
+    }
+  },
+  "navigation": {
+    "enabled": false,
+    "LEFT": {
+      "action": "key",
+      "keys": [
+        "left"
+      ]
+    },
+    "RIGHT": {
+      "action": "key",
+      "keys": [
+        "right"
+      ]
+    },
+    "UP": {
+      "action": "key",
+      "keys": [
+        "up"
+      ]
+    },
+    "DOWN": {
+      "action": "key",
+      "keys": [
+        "down"
+      ]
+    }
+  }
+}
