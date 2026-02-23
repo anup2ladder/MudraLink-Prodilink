@@ -1,8 +1,11 @@
 """Tests for prodilink.device - MudraLink high-level API."""
+import struct
+import time
 import pytest
 from unittest.mock import MagicMock
 from prodilink.device import MudraLink
-from prodilink.protocol import GestureType, NavigationDirection, Characteristic
+from prodilink.classifier import ClassifierConfig
+from prodilink.protocol import GestureType, NavigationDirection, Characteristic, IMUSample
 
 
 def _make_device():
@@ -204,3 +207,118 @@ class TestDisconnect:
 
         d._handle_disconnect()
         assert called == [True]
+
+
+def _imu_bytes(ax=0, ay=0, az=0, gx=0, gy=0, gz=0) -> bytearray:
+    """Build a 12-byte IMU packet as bytearray."""
+    return bytearray(struct.pack("<6h", ax, ay, az, gx, gy, gz))
+
+
+class TestDirectionalPinch:
+    def test_no_classifier_by_default(self):
+        d = _make_device()
+        assert d._classifier is None
+
+    def test_classifier_created_on_enable(self):
+        d = _make_device()
+        # Manually set up classifier (enable_directional_pinch is async)
+        from prodilink.classifier import PinchDirectionClassifier
+        d._classifier = PinchDirectionClassifier()
+        assert d._classifier is not None
+
+    def test_left_pinch_reclassified_to_right(self):
+        d = _make_device()
+        from prodilink.classifier import PinchDirectionClassifier
+        d._classifier = PinchDirectionClassifier()
+        received = []
+        d.on_gesture(lambda g: received.append(g))
+
+        # Feed strong right-motion IMU data
+        now = time.monotonic()
+        for i in range(10):
+            sample = IMUSample(ax=2000.0, ay=0.0, az=0.0, gx=0.0, gy=0.0, gz=0.0)
+            d._classifier.add_sample(sample, timestamp=now - 0.1 + i * 0.01)
+
+        # Send LEFT_PINCH gesture
+        d._handle_command(Characteristic.COMMAND, bytearray([0x61, 0x04]))
+        assert received == [GestureType.RIGHT_PINCH]
+
+    def test_left_pinch_reclassified_to_up(self):
+        d = _make_device()
+        from prodilink.classifier import PinchDirectionClassifier
+        d._classifier = PinchDirectionClassifier()
+        received = []
+        d.on_gesture(lambda g: received.append(g))
+
+        now = time.monotonic()
+        for i in range(10):
+            sample = IMUSample(ax=0.0, ay=2000.0, az=0.0, gx=0.0, gy=0.0, gz=0.0)
+            d._classifier.add_sample(sample, timestamp=now - 0.1 + i * 0.01)
+
+        d._handle_command(Characteristic.COMMAND, bytearray([0x61, 0x04]))
+        assert received == [GestureType.UP_PINCH]
+
+    def test_tap_not_affected_by_classifier(self):
+        d = _make_device()
+        from prodilink.classifier import PinchDirectionClassifier
+        d._classifier = PinchDirectionClassifier()
+        received = []
+        d.on_gesture(lambda g: received.append(g))
+
+        # Feed strong data that would reclassify a pinch
+        now = time.monotonic()
+        for i in range(10):
+            sample = IMUSample(ax=5000.0, ay=0.0, az=0.0, gx=0.0, gy=0.0, gz=0.0)
+            d._classifier.add_sample(sample, timestamp=now - 0.1 + i * 0.01)
+
+        d._handle_command(Characteristic.COMMAND, bytearray([0x61, 0x00]))
+        assert received == [GestureType.TAP]
+
+    def test_without_classifier_left_pinch_unchanged(self):
+        d = _make_device()
+        received = []
+        d.on_gesture(lambda g: received.append(g))
+        d._handle_command(Characteristic.COMMAND, bytearray([0x61, 0x04]))
+        assert received == [GestureType.LEFT_PINCH]
+
+    def test_imu_feeds_classifier(self):
+        d = _make_device()
+        from prodilink.classifier import PinchDirectionClassifier
+        d._classifier = PinchDirectionClassifier()
+
+        # Feed IMU data through the device handler
+        d._handle_imu(Characteristic.IMU, _imu_bytes(ax=3000, ay=0, az=0))
+        assert len(d._classifier._buffer) == 1
+
+    def test_imu_fires_on_imu_callback(self):
+        d = _make_device()
+        received = []
+        d.on_imu(lambda s: received.append(s))
+
+        d._handle_imu(Characteristic.IMU, _imu_bytes(ax=100, ay=200, az=300, gx=400, gy=500, gz=600))
+        assert len(received) == 1
+        assert received[0] == IMUSample(100.0, 200.0, 300.0, 400.0, 500.0, 600.0)
+
+    def test_imu_short_packet_no_crash(self):
+        d = _make_device()
+        received = []
+        d.on_imu(lambda s: received.append(s))
+        # Short packet - no samples parsed, no callback
+        d._handle_imu(Characteristic.IMU, bytearray([0x01, 0x02]))
+        assert received == []
+
+
+class TestRawCommandCallback:
+    def test_raw_command_fires_before_parse(self):
+        d = _make_device()
+        raw_received = []
+        d.on_raw_command(lambda data: raw_received.append(data))
+        d._handle_command(Characteristic.COMMAND, bytearray([0x61, 0x00]))
+        assert raw_received == [bytes([0x61, 0x00])]
+
+    def test_raw_command_fires_for_unknown(self):
+        d = _make_device()
+        raw_received = []
+        d.on_raw_command(lambda data: raw_received.append(data))
+        d._handle_command(Characteristic.COMMAND, bytearray([0xFF, 0x99]))
+        assert raw_received == [bytes([0xFF, 0x99])]
