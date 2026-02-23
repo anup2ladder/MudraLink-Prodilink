@@ -17,18 +17,22 @@ Usage:
     asyncio.run(main())
 """
 import asyncio
+import logging
 from typing import Callable, Optional
 
 from bleak.backends.device import BLEDevice
 
 from .ble import BleConnection
+from .classifier import PinchDirectionClassifier, ClassifierConfig
 from .protocol import (
-    Characteristic, GestureType,
+    Characteristic, GestureType, IMUSample,
     parse_command_notification, parse_battery, parse_charging,
-    parse_firmware_version, parse_serial_part,
+    parse_firmware_version, parse_serial_part, parse_imu_packet,
 )
 from .status import FirmwareStatus
 from .commands import CommandBuilder
+
+logger = logging.getLogger("prodilink.device")
 
 
 class MudraLink:
@@ -50,6 +54,12 @@ class MudraLink:
         self._serial_right: int = 0
         self._serial_left: int = 0
 
+        # Classifier
+        self._classifier: Optional[PinchDirectionClassifier] = None
+
+        # Mapper data future (for synchronous get-and-wait)
+        self._mapper_data_future: Optional[asyncio.Future] = None
+
         # Callbacks
         self._on_gesture: Optional[Callable] = None
         self._on_pressure: Optional[Callable] = None
@@ -60,23 +70,35 @@ class MudraLink:
         self._on_charging: Optional[Callable] = None
         self._on_raw_snc: Optional[Callable] = None
         self._on_raw_imu: Optional[Callable] = None
+        self._on_imu: Optional[Callable] = None
+        self._on_raw_command: Optional[Callable] = None
+        self._on_mapper_data: Optional[Callable] = None
         self._on_disconnect: Optional[Callable] = None
 
     # --- Discovery ---
 
     @staticmethod
     async def discover(timeout: float = 10.0) -> "MudraLink":
-        """Scan for and return the first Mudra Link device found."""
-        devices = await BleConnection.scan(timeout)
+        """Find first Mudra device (checks bonded devices first, then scans)."""
+        devices = await BleConnection.discover(timeout)
         if not devices:
-            raise RuntimeError("No Mudra Link devices found")
+            raise RuntimeError(
+                "No Mudra Link devices found. Make sure the device is powered on. "
+                "For bonded devices, check: bluetoothctl devices"
+            )
         return MudraLink(devices[0])
 
     @staticmethod
     async def discover_all(timeout: float = 10.0) -> list["MudraLink"]:
-        """Scan for all Mudra Link devices."""
-        devices = await BleConnection.scan(timeout)
+        """Find all Mudra devices (checks bonded first, then scans)."""
+        devices = await BleConnection.discover(timeout)
         return [MudraLink(d) for d in devices]
+
+    @staticmethod
+    def from_address(address: str, name: str = "Mudra Link") -> "MudraLink":
+        """Create a MudraLink for a known device address."""
+        ble_device = BLEDevice(address=address, name=name, details=None, rssi=0)
+        return MudraLink(ble_device)
 
     # --- Properties ---
 
@@ -183,6 +205,21 @@ class MudraLink:
         self._on_raw_imu = func
         return func
 
+    def on_imu(self, func: Callable) -> Callable:
+        """Register a parsed IMU callback. Receives IMUSample."""
+        self._on_imu = func
+        return func
+
+    def on_raw_command(self, func: Callable) -> Callable:
+        """Register a raw command callback. Fires for every COMMAND notification before parsing."""
+        self._on_raw_command = func
+        return func
+
+    def on_mapper_data(self, func: Callable) -> Callable:
+        """Register a mapper data callback. Receives raw 122 bytes."""
+        self._on_mapper_data = func
+        return func
+
     def on_disconnect(self, func: Callable) -> Callable:
         """Register a disconnect callback."""
         self._on_disconnect = func
@@ -238,6 +275,22 @@ class MudraLink:
     async def disable_air_touch(self):
         await self._write_cmd(CommandBuilder.disable_air_touch())
 
+    async def enable_directional_pinch(self, config: ClassifierConfig | None = None):
+        """Enable directional pinch detection using IMU data.
+
+        Creates an internal classifier and enables accel + gyro IMU streams.
+        LEFT_PINCH gestures will be reclassified into directional variants.
+        """
+        self._classifier = PinchDirectionClassifier(config)
+        await self._write_cmd(CommandBuilder.enable_imu_acc())
+        await self._write_cmd(CommandBuilder.enable_imu_gyro())
+
+    async def disable_directional_pinch(self):
+        """Disable directional pinch detection and IMU streams."""
+        self._classifier = None
+        await self._write_cmd(CommandBuilder.disable_imu_acc())
+        await self._write_cmd(CommandBuilder.disable_imu_gyro())
+
     # --- Configuration ---
 
     async def set_hand(self, hand: str):
@@ -263,6 +316,74 @@ class MudraLink:
         await self._write_cmd(CommandBuilder.get_general_status())
         await self._write_cmd(CommandBuilder.get_airmouse_status())
 
+    # --- HID Mapper ---
+
+    async def set_mapper_mode(self, mode: str):
+        """Set mapper mode: 'mouse' or 'keyboard'."""
+        m = 1 if mode == "keyboard" else 0
+        await self._write_cmd(CommandBuilder.set_mapper_mode(m))
+
+    async def reset_mapper(self):
+        """Reset mapper to factory defaults."""
+        await self._write_cmd(CommandBuilder.reset_mapper_mode())
+
+    async def enable_gesture_to_hid(self):
+        """Enable gesture → HID routing (band sends HID reports for gestures)."""
+        await self.set_firmware_target("gesture_to_hid", True)
+
+    async def disable_gesture_to_hid(self):
+        """Disable gesture → HID routing."""
+        await self.set_firmware_target("gesture_to_hid", False)
+
+    async def enable_nav_to_hid(self):
+        """Enable navigation → HID routing (band sends mouse/pointer HID)."""
+        await self.set_firmware_target("nav_to_hid", True)
+
+    async def disable_nav_to_hid(self):
+        """Disable navigation → HID routing."""
+        await self.set_firmware_target("nav_to_hid", False)
+
+    async def get_hid_mapper(self, mode: str = "mouse", timeout: float = 3.0) -> bytes:
+        """Read the current HID mapper data from device.
+
+        Args:
+            mode: 'mouse' or 'keyboard'
+            timeout: seconds to wait for response
+
+        Returns:
+            122-byte mapper data blob (starts with 0x03 tag)
+
+        Raises:
+            TimeoutError: if device doesn't respond
+        """
+        loop = asyncio.get_event_loop()
+        self._mapper_data_future = loop.create_future()
+
+        if mode == "keyboard":
+            await self._write_cmd(CommandBuilder.get_keyboard_hid_mapper())
+        else:
+            await self._write_cmd(CommandBuilder.get_mouse_hid_mapper())
+
+        try:
+            data = await asyncio.wait_for(self._mapper_data_future, timeout)
+            return data
+        except asyncio.TimeoutError:
+            raise TimeoutError(f"No mapper data response within {timeout}s")
+        finally:
+            self._mapper_data_future = None
+
+    async def set_hid_mapping(self, data: bytes):
+        """Write HID mapping data to the device.
+
+        Args:
+            data: the mapper payload bytes (without 0x92 0x03 prefix)
+        """
+        await self._write_cmd(CommandBuilder.update_hid_mapping(data))
+
+    async def set_hid_frequency(self, freq: int):
+        """Set HID report frequency."""
+        await self._write_cmd(CommandBuilder.set_hid_frequency(freq))
+
     # --- Stream ---
 
     async def stream(self):
@@ -272,32 +393,49 @@ class MudraLink:
 
     # --- Internal ---
 
+    def _fire_callback(self, callback, *args):
+        """Safely invoke a user callback, logging any exceptions."""
+        if callback:
+            try:
+                callback(*args)
+            except Exception:
+                logger.exception("Error in user callback %s", getattr(callback, '__name__', callback))
+
     async def _write_cmd(self, data: bytes):
         await self._conn.write(Characteristic.COMMAND, data)
 
     def _handle_command(self, _uuid: str, data: bytearray):
+        self._fire_callback(self._on_raw_command, bytes(data))
         event_type, payload = parse_command_notification(bytes(data))
+        logger.debug("Command event: %s", event_type)
         match event_type:
             case "gesture":
-                if isinstance(payload, GestureType) and payload == GestureType.TAP:
-                    if self._on_button:
-                        self._on_button("press")
-                if self._on_gesture:
-                    self._on_gesture(payload)
+                gesture = payload
+                if isinstance(gesture, GestureType) and self._classifier:
+                    gesture = self._classifier.classify(gesture)
+                if isinstance(gesture, GestureType) and gesture == GestureType.TAP:
+                    self._fire_callback(self._on_button, "press")
+                self._fire_callback(self._on_gesture, gesture)
             case "button":
-                if self._on_button:
-                    self._on_button(payload)
+                self._fire_callback(self._on_button, payload)
             case "pressure":
-                if self._on_pressure:
-                    self._on_pressure(payload)
+                self._fire_callback(self._on_pressure, payload)
             case "navigation_delta":
-                if self._on_nav_delta:
-                    self._on_nav_delta(*payload)
+                try:
+                    if self._on_nav_delta:
+                        self._on_nav_delta(*payload)
+                except Exception:
+                    logger.exception("Error in user callback %s", getattr(self._on_nav_delta, '__name__', self._on_nav_delta))
             case "navigation_direction":
-                if self._on_nav_direction:
-                    self._on_nav_direction(payload)
+                self._fire_callback(self._on_nav_direction, payload)
+            case "mapper_data":
+                if self._mapper_data_future and not self._mapper_data_future.done():
+                    self._mapper_data_future.set_result(bytes(data))
+                self._fire_callback(self._on_mapper_data, bytes(data))
             case "general_status" | "airmouse_status":
                 self.status.update(bytes(data))
+            case _:
+                logger.warning("Unknown notification: %s", data[:8].hex())
 
     def _handle_battery(self, _uuid: str, data: bytearray):
         self.battery_level = parse_battery(bytes(data))
@@ -316,6 +454,14 @@ class MudraLink:
     def _handle_imu(self, _uuid: str, data: bytearray):
         if self._on_raw_imu:
             self._on_raw_imu(bytes(data))
+
+        if self._classifier or self._on_imu:
+            samples = parse_imu_packet(bytes(data))
+            for sample in samples:
+                if self._classifier:
+                    self._classifier.add_sample(sample)
+                if self._on_imu:
+                    self._on_imu(sample)
 
     def _handle_disconnect(self):
         if self._on_disconnect:

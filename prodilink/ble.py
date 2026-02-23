@@ -1,11 +1,15 @@
 """Low-level BLE connection management for Mudra Link."""
 import asyncio
+import logging
+import os
 from typing import Callable, Optional
 
 from bleak import BleakScanner, BleakClient
 from bleak.backends.device import BLEDevice
 
 from .protocol import Characteristic
+
+logger = logging.getLogger("prodilink.ble")
 
 NOTIFY_CHARACTERISTICS = [
     Characteristic.SNC,
@@ -27,6 +31,17 @@ READ_CHARACTERISTICS = [
 
 NotifyHandler = Callable[[str, bytearray], None]
 
+DBUS_SOCKET = "/run/dbus/system_bus_socket"
+
+
+def _ensure_dbus():
+    """Set DBUS_SYSTEM_BUS_ADDRESS if the system socket exists."""
+    if os.path.exists(DBUS_SOCKET):
+        os.environ.setdefault(
+            "DBUS_SYSTEM_BUS_ADDRESS",
+            f"unix:path={DBUS_SOCKET}",
+        )
+
 
 class BleConnection:
     """Manages BLE connection to a Mudra Link device."""
@@ -38,8 +53,41 @@ class BleConnection:
         self._on_disconnect: Optional[Callable] = None
 
     @staticmethod
+    async def find_bonded(name_filter: str = "mudra") -> list[BLEDevice]:
+        """Find bonded Mudra devices in BlueZ D-Bus without scanning.
+
+        Bonded devices use random BLE addresses that change, so they can't be
+        found by scanning. Instead, look them up directly in the BlueZ D-Bus
+        object manager.
+        """
+        _ensure_dbus()
+        try:
+            from bleak.backends.bluezdbus.manager import get_global_bluez_manager
+        except ImportError:
+            return []
+
+        manager = await get_global_bluez_manager()
+        devices: list[BLEDevice] = []
+
+        for path, all_props in manager._properties.items():
+            if "org.bluez.Device1" not in all_props:
+                continue
+            props = all_props["org.bluez.Device1"]
+            name = props.get("Name", "")
+            if name and name_filter.lower() in name.lower():
+                devices.append(BLEDevice(
+                    address=props.get("Address", ""),
+                    name=name,
+                    details={"path": path, "props": props},
+                    rssi=props.get("RSSI", -50),
+                ))
+
+        return devices
+
+    @staticmethod
     async def scan(timeout: float = 10.0) -> list[BLEDevice]:
         """Scan for Mudra devices. Returns list of discovered BLE devices."""
+        _ensure_dbus()
         devices: list[BLEDevice] = []
         seen: set[str] = set()
 
@@ -55,14 +103,36 @@ class BleConnection:
         await scanner.stop()
         return devices
 
+    @staticmethod
+    async def discover(timeout: float = 10.0) -> list[BLEDevice]:
+        """Find Mudra devices: check bonded first, then fall back to scanning."""
+        bonded = await BleConnection.find_bonded()
+        if bonded:
+            return bonded
+        return await BleConnection.scan(timeout)
+
     async def connect(self, device: BLEDevice):
         """Connect to a Mudra Link device and subscribe to notifications."""
+        _ensure_dbus()
         self._device = device
+        logger.info("Connecting to %s (%s)", device.name, device.address)
         self._client = BleakClient(
             device,
             disconnected_callback=self._handle_disconnect,
         )
-        await self._client.connect()
+        try:
+            await self._client.connect()
+        except Exception as e:
+            logger.error("Connection failed: %s", e)
+            self._client = None
+            raise ConnectionError(
+                f"Failed to connect to {device.name or 'device'} "
+                f"({device.address}): {e}\n"
+                f"Make sure the device is powered on and in range. "
+                f"For bonded devices, try: bluetoothctl connect {device.address}"
+            ) from e
+
+        logger.info("BLE connected successfully")
 
         for char_uuid in NOTIFY_CHARACTERISTICS:
             try:
@@ -70,8 +140,9 @@ class BleConnection:
                     char_uuid,
                     lambda sender, data, uuid=char_uuid: self._dispatch(uuid, data),
                 )
+                logger.debug("Subscribed to %s", char_uuid)
             except Exception:
-                pass  # Characteristic might not exist on this firmware version
+                logger.debug("Skipped subscription for %s (not available)", char_uuid)
 
     async def disconnect(self):
         """Disconnect from the device."""
@@ -105,8 +176,15 @@ class BleConnection:
     def _dispatch(self, char_uuid: str, data: bytearray):
         handler = self._handlers.get(char_uuid)
         if handler:
-            handler(char_uuid, data)
+            logger.debug("Notification on %s: %d bytes", char_uuid[-4:], len(data))
+            try:
+                handler(char_uuid, data)
+            except Exception:
+                logger.exception("Error in notification handler for %s", char_uuid[-4:])
+        else:
+            logger.debug("No handler for %s (%d bytes dropped)", char_uuid[-4:], len(data))
 
     def _handle_disconnect(self, _client):
+        logger.info("Device disconnected")
         if self._on_disconnect:
             self._on_disconnect()
