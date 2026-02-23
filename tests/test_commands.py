@@ -4,8 +4,8 @@ from prodilink.commands import CommandBuilder, COMMAND_BYTES, FirmwareCommand
 
 
 class TestCommandTable:
-    def test_all_53_commands_present(self):
-        assert len(COMMAND_BYTES) == 53
+    def test_all_commands_present(self):
+        assert len(COMMAND_BYTES) == 52
 
     def test_all_enum_values_have_bytes(self):
         for cmd in FirmwareCommand:

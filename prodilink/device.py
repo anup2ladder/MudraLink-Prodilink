@@ -97,7 +97,7 @@ class MudraLink:
     @staticmethod
     def from_address(address: str, name: str = "Mudra Link") -> "MudraLink":
         """Create a MudraLink for a known device address."""
-        ble_device = BLEDevice(address=address, name=name, details=None, rssi=0)
+        ble_device = BLEDevice(address=address, name=name, details=None)
         return MudraLink(ble_device)
 
     # --- Properties ---
@@ -335,10 +335,6 @@ class MudraLink:
         """Set mapper mode: 'mouse' or 'keyboard'."""
         m = 1 if mode == "keyboard" else 0
         await self._write_cmd(CommandBuilder.set_mapper_mode(m))
-
-    async def reset_mapper(self):
-        """Reset mapper to factory defaults."""
-        await self._write_cmd(CommandBuilder.reset_mapper_mode())
 
     async def enable_gesture_to_hid(self):
         """Enable gesture → HID routing (band sends HID reports for gestures)."""

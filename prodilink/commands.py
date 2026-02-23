@@ -44,27 +44,26 @@ class FirmwareCommand(IntEnum):
     SET_DEVICE_MODE = 29
     SET_BAND_MODE = 30
     SET_MAPPER_MODE = 31
-    RESET_MAPPER_MODE = 32
-    AIR_MOUSE_SPEED = 33
-    RESET_AIR_MOUSE = 34
-    OBJECT_SCALE = 35
-    RECENTER_IMU_CUBIC = 36
-    STOP_ADVERTISING = 37
-    BUTTON_COMMAND = 38
-    KEYBOARD_COMMAND = 39
-    HAND_TYPE = 40
-    GENERIC_COMMAND = 41
-    SHIPPING_MODE = 42
-    BATTERY_INFORMATION = 43
-    UPDATE_HID_MAPPING = 44
-    GET_MOUSE_HID_MAPPER = 45
-    GET_KEYBOARD_HID_MAPPER = 46
-    ENTER_TO_DFU_MODE = 47
-    SCROLL_SPEED = 48
-    HID_FREQUENCY = 49
-    SCROLL_DIRECTION = 50
-    GET_SCROLL_DIRECTION = 51
-    GET_MAPPER_MODE = 52
+    AIR_MOUSE_SPEED = 32
+    RESET_AIR_MOUSE = 33
+    OBJECT_SCALE = 34
+    RECENTER_IMU_CUBIC = 35
+    STOP_ADVERTISING = 36
+    BUTTON_COMMAND = 37
+    KEYBOARD_COMMAND = 38
+    HAND_TYPE = 39
+    GENERIC_COMMAND = 40
+    SHIPPING_MODE = 41
+    BATTERY_INFORMATION = 42
+    UPDATE_HID_MAPPING = 43
+    GET_MOUSE_HID_MAPPER = 44
+    GET_KEYBOARD_HID_MAPPER = 45
+    ENTER_TO_DFU_MODE = 46
+    SCROLL_SPEED = 47
+    HID_FREQUENCY = 48
+    SCROLL_DIRECTION = 49
+    GET_SCROLL_DIRECTION = 50
+    GET_MAPPER_MODE = 51
 
 
 # ============================================================================
@@ -134,8 +133,10 @@ COMMAND_BYTES: dict[FirmwareCommand, bytes] = {
     FirmwareCommand.SEND_FIRMWARE_OUTPUT_TO: bytes([0x55, 0x00, 0x00]),
     FirmwareCommand.SET_DEVICE_MODE:         bytes([0x43, 0x00]),
     FirmwareCommand.SET_BAND_MODE:           bytes([0xa0, 0x00]),
+    # NOTE: RE extraction found [0x9a, 0x01, 0x00] labeled "RESET_MAPPER_MODE" but
+    # this is identical to SET_MAPPER_MODE(mode=1) = keyboard. Likely a misidentified
+    # command — "set keyboard mode" was labeled as "reset." Removed to prevent bugs.
     FirmwareCommand.SET_MAPPER_MODE:         bytes([0x9a, 0x00, 0x00]),
-    FirmwareCommand.RESET_MAPPER_MODE:       bytes([0x9a, 0x01, 0x00]),
     FirmwareCommand.HAND_TYPE:               bytes([0x14, 0x00]),
     FirmwareCommand.OBJECT_SCALE:            bytes([0x20, 0x00]),
     FirmwareCommand.BUTTON_COMMAND:          bytes([0x42, 0x00]),
@@ -345,11 +346,6 @@ class CommandBuilder:
         """Write HID mapping data to the device. data = the mapper payload bytes."""
         prefix = _cmd(FirmwareCommand.UPDATE_HID_MAPPING)
         return bytes(prefix[:2]) + data
-
-    @staticmethod
-    def reset_mapper_mode() -> bytes:
-        """Reset mapper to factory defaults."""
-        return bytes(_cmd(FirmwareCommand.RESET_MAPPER_MODE))
 
     @staticmethod
     def set_hid_frequency(freq: int) -> bytes:

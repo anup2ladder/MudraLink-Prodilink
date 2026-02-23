@@ -11,6 +11,8 @@ from pathlib import Path
 from typing import Optional
 
 from websockets import serve
+from websockets.http11 import Response
+from websockets.datastructures import Headers
 
 from .device import MudraLink
 from .ble import BleConnection
@@ -48,6 +50,26 @@ class ProdiServer:
         self.device: Optional[MudraLink] = None
         self.clients: set = set()
         self.gesture_config: dict = {}
+        self._html_cache: Optional[bytes] = None
+        self._scan_cache: dict = {}  # address -> BLEDevice from last scan
+
+    def _serve_html(self, connection, request):
+        """Serve index.html for HTTP GET requests (non-WebSocket)."""
+        if request.headers.get("Upgrade", "").lower() == "websocket":
+            return None  # Let websockets handle the upgrade
+        if request.path in ("/", "/index.html"):
+            if self._html_cache is None:
+                html_path = WEB_DIR / "index.html"
+                self._html_cache = html_path.read_bytes()
+            headers = Headers()
+            headers["Content-Type"] = "text/html; charset=utf-8"
+            headers["Content-Length"] = str(len(self._html_cache))
+            return Response(200, "OK", headers, self._html_cache)
+        headers = Headers()
+        headers["Content-Type"] = "text/plain"
+        body = b"Not Found"
+        headers["Content-Length"] = str(len(body))
+        return Response(404, "Not Found", headers, body)
 
     def _parse_message(self, raw: str) -> Optional[dict]:
         """Parse and validate a JSON message from a client."""
@@ -133,6 +155,7 @@ class ProdiServer:
 
         if cmd == "scan":
             devices = await BleConnection.discover(timeout=10.0)
+            self._scan_cache = {d.address: d for d in devices}
             results = [{"name": d.name or "Unknown", "address": d.address} for d in devices]
             return {"type": "scan_results", "devices": results}
 
@@ -141,8 +164,18 @@ class ProdiServer:
                 return {"type": "error", "message": "Already connected"}
             try:
                 address = msg.get("address")
-                if address:
-                    self.device = MudraLink.from_address(address)
+                if address and address in self._scan_cache:
+                    # Use cached BLEDevice with proper D-Bus details
+                    self.device = MudraLink(self._scan_cache[address])
+                elif address:
+                    # Look up via bonded devices / scan for proper D-Bus path
+                    # (from_address fails for bonded random-address devices)
+                    found = await BleConnection.discover(timeout=5.0)
+                    match = next((d for d in found if d.address == address), None)
+                    if match:
+                        self.device = MudraLink(match)
+                    else:
+                        self.device = MudraLink.from_address(address)
                 else:
                     self.device = await MudraLink.discover()
                 await self.device.connect()
@@ -214,10 +247,6 @@ class ProdiServer:
                 return {"type": "ok", "action": "set_hid_mapping"}
             except ValueError:
                 return {"type": "error", "message": "Invalid hex data"}
-
-        if cmd == "reset_mapper":
-            await self.device.reset_mapper()
-            return {"type": "ok", "action": "reset_mapper"}
 
         if cmd == "enable_gesture_to_hid":
             await self.device.enable_gesture_to_hid()
@@ -294,5 +323,10 @@ class ProdiServer:
     async def run(self) -> None:
         """Start the WebSocket server."""
         logger.info("Starting Prodilink server on ws://%s:%d", self.host, self.port)
-        async with serve(self._handle_client, self.host, self.port):
+        async with serve(
+            self._handle_client,
+            self.host,
+            self.port,
+            process_request=self._serve_html,
+        ):
             await asyncio.Future()  # Run forever
