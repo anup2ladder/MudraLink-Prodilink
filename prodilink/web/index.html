@@ -841,6 +841,292 @@ input[type="range"]:disabled {
     color: var(--text-dim);
     margin-left: auto;
 }
+
+/* ── Gesture Mapping Tab ── */
+
+.gesture-toolbar {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+    align-items: center;
+}
+
+.gesture-toolbar .toolbar-spacer {
+    flex: 1;
+}
+
+.gesture-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.gesture-row {
+    display: flex;
+    align-items: center;
+    padding: 12px 16px;
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: 8px;
+    gap: 16px;
+    transition: border-color 0.15s;
+}
+
+.gesture-row:hover {
+    border-color: #2a2a3e;
+}
+
+.gesture-row.editing {
+    border-color: var(--accent);
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+}
+
+.gesture-name {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text);
+    min-width: 160px;
+}
+
+.gesture-action-desc {
+    flex: 1;
+    font-size: 13px;
+    color: var(--text-dim);
+}
+
+.gesture-action-desc.bound {
+    color: var(--accent);
+}
+
+.gesture-row-actions {
+    display: flex;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.btn-icon {
+    width: 32px;
+    height: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--card-border);
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-dim);
+    cursor: pointer;
+    font-size: 14px;
+    transition: all 0.15s;
+}
+
+.btn-icon:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+.btn-icon.danger:hover {
+    border-color: var(--red);
+    color: var(--red);
+}
+
+/* Action editor (inline expand) */
+.gesture-editor {
+    display: none;
+    background: var(--card);
+    border: 1px solid var(--accent);
+    border-top: none;
+    border-bottom-left-radius: 8px;
+    border-bottom-right-radius: 8px;
+    padding: 16px 20px;
+    margin-bottom: 2px;
+}
+
+.gesture-editor.visible {
+    display: block;
+}
+
+.editor-field {
+    margin-bottom: 14px;
+}
+
+.editor-field:last-child {
+    margin-bottom: 0;
+}
+
+.editor-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    margin-bottom: 6px;
+}
+
+.editor-select {
+    padding: 6px 12px;
+    border: 1px solid var(--card-border);
+    border-radius: 6px;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 13px;
+    outline: none;
+    cursor: pointer;
+}
+
+.editor-select:focus {
+    border-color: var(--accent);
+}
+
+.editor-input {
+    width: 100%;
+    max-width: 400px;
+    padding: 8px 12px;
+    border: 1px solid var(--card-border);
+    border-radius: 6px;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 13px;
+    outline: none;
+    font-family: inherit;
+}
+
+.editor-input:focus {
+    border-color: var(--accent);
+}
+
+/* Key picker */
+.key-picker {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.key-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    min-height: 34px;
+    padding: 6px;
+    border: 1px solid var(--card-border);
+    border-radius: 6px;
+    background: var(--bg);
+}
+
+.key-chips:empty::before {
+    content: 'No keys selected';
+    color: #555;
+    font-size: 12px;
+    padding: 2px 4px;
+}
+
+.key-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 8px;
+    background: var(--accent-dim);
+    border: 1px solid var(--accent);
+    border-radius: 4px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--accent);
+}
+
+.key-chip-remove {
+    cursor: pointer;
+    font-size: 14px;
+    line-height: 1;
+    opacity: 0.7;
+}
+
+.key-chip-remove:hover {
+    opacity: 1;
+}
+
+.key-grid-section {
+    margin-bottom: 4px;
+}
+
+.key-grid-section-label {
+    font-size: 11px;
+    color: #555;
+    margin-bottom: 4px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.key-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
+.key-btn {
+    padding: 4px 10px;
+    border: 1px solid var(--card-border);
+    border-radius: 4px;
+    background: #1a1a2e;
+    color: var(--text-dim);
+    font-size: 11px;
+    cursor: pointer;
+    transition: all 0.1s;
+    white-space: nowrap;
+}
+
+.key-btn:hover {
+    border-color: var(--accent);
+    color: var(--text);
+}
+
+.key-btn.selected {
+    background: var(--accent);
+    color: #0a0a0f;
+    border-color: var(--accent);
+    font-weight: 600;
+}
+
+/* Click selector */
+.click-options {
+    display: flex;
+    gap: 8px;
+}
+
+.click-opt {
+    padding: 8px 20px;
+    border: 1px solid var(--card-border);
+    border-radius: 6px;
+    background: #1a1a2e;
+    color: var(--text-dim);
+    font-size: 13px;
+    cursor: pointer;
+    transition: all 0.15s;
+}
+
+.click-opt:hover {
+    border-color: var(--accent);
+    color: var(--text);
+}
+
+.click-opt.selected {
+    background: var(--accent);
+    color: #0a0a0f;
+    border-color: var(--accent);
+    font-weight: 600;
+}
+
+/* Editor action buttons */
+.editor-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 16px;
+}
+
+/* Import file input (hidden) */
+#gestureImportInput {
+    display: none;
+}
 </style>
 </head>
 <body>
@@ -1234,13 +1520,20 @@ input[type="range"]:disabled {
     </div>
 </div>
 
-<!-- Tab: Gesture Mapping (placeholder) -->
+<!-- Tab: Gesture Mapping -->
 <div class="tab-content" id="tab-gestures">
-    <div class="placeholder">
-        <svg viewBox="0 0 24 24"><path d="M18 16v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2zm-5 0h-2v-2h2v2zm0-4h-2V8h2v4zm-1 10c1.1 0 2-.9 2-2h-4c0 1.1.89 2 2 2z"/></svg>
-        <p>Gesture Mapping</p>
-        <small>Coming soon -- bind gestures to keyboard and mouse actions</small>
+    <!-- Toolbar -->
+    <div class="gesture-toolbar">
+        <button class="btn" onclick="gestureLoadConfig()">Load Config</button>
+        <button class="btn" onclick="gestureSaveConfig()">Save Config</button>
+        <span class="toolbar-spacer"></span>
+        <button class="btn" onclick="gestureExportJson()">Export JSON</button>
+        <button class="btn" onclick="gestureImportJson()">Import JSON</button>
+        <input type="file" id="gestureImportInput" accept=".json" onchange="gestureHandleImport(event)">
     </div>
+
+    <!-- Gesture list (rendered by JS) -->
+    <div class="gesture-list" id="gestureList"></div>
 </div>
 
 <!-- Tab: HID Mapper (placeholder) -->
@@ -1415,6 +1708,10 @@ function handleMessage(msg) {
             break;
 
         case "ok":
+            break;
+
+        case "gesture_config":
+            onGestureConfigReceived(msg.config);
             break;
 
         case "mapper_data":
@@ -2429,6 +2726,561 @@ function sensorRenderLoop(timestamp) {
 
 // Start the render loop on load
 requestAnimationFrame(sensorRenderLoop);
+
+/* ────────────────────────────────────────────
+   Gesture Mapping
+   ──────────────────────────────────────────── */
+
+var GESTURE_TYPES = [
+    "TAP", "DOUBLE_TAP", "TWIST", "DOUBLE_TWIST",
+    "LEFT_PINCH", "RIGHT_PINCH", "UP_PINCH", "DOWN_PINCH",
+    "PINCH_ROLL_LEFT", "PINCH_ROLL_RIGHT",
+    "SHORT_TAP", "REVERSE_TAP"
+];
+
+var GESTURE_DISPLAY_NAMES = {
+    TAP: "Tap",
+    DOUBLE_TAP: "Double Tap",
+    TWIST: "Twist",
+    DOUBLE_TWIST: "Double Twist",
+    LEFT_PINCH: "Left Pinch",
+    RIGHT_PINCH: "Right Pinch",
+    UP_PINCH: "Up Pinch",
+    DOWN_PINCH: "Down Pinch",
+    PINCH_ROLL_LEFT: "Pinch Roll Left",
+    PINCH_ROLL_RIGHT: "Pinch Roll Right",
+    SHORT_TAP: "Short Tap",
+    REVERSE_TAP: "Reverse Tap"
+};
+
+var KEY_SECTIONS = [
+    {
+        label: "Modifiers",
+        keys: ["leftctrl", "leftshift", "leftalt", "leftmeta"]
+    },
+    {
+        label: "Common",
+        keys: ["space", "enter", "backspace", "tab", "escape"]
+    },
+    {
+        label: "Arrows",
+        keys: ["up", "down", "left", "right"]
+    },
+    {
+        label: "Letters",
+        keys: [
+            "a","b","c","d","e","f","g","h","i","j","k","l","m",
+            "n","o","p","q","r","s","t","u","v","w","x","y","z"
+        ]
+    },
+    {
+        label: "Numbers",
+        keys: ["0","1","2","3","4","5","6","7","8","9"]
+    },
+    {
+        label: "Function",
+        keys: ["f1","f2","f3","f4","f5","f6","f7","f8","f9","f10","f11","f12"]
+    },
+    {
+        label: "Media",
+        keys: ["volumeup", "volumedown", "mute", "playpause", "nextsong", "previoussong"]
+    }
+];
+
+// Current gesture config: { "TAP": { action: "key", keys: ["space"] }, ... }
+var gestureConfig = {};
+var editingGesture = null;
+
+// Editor state for the currently editing gesture
+var editorActionType = "key";
+var editorSelectedKeys = [];
+var editorClickButton = "left";
+var editorTypeText = "";
+var editorExecCmd = "";
+
+function onGestureConfigReceived(config) {
+    gestureConfig = config || {};
+    renderGestureList();
+    showToast("Gesture config loaded", "success");
+    addEvent("info", "Gesture config loaded");
+}
+
+function gestureLoadConfig() {
+    send({ type: "load_gesture_config" });
+}
+
+function gestureSaveConfig() {
+    send({ type: "save_gesture_config" });
+    showToast("Gesture config saved", "success");
+}
+
+function gestureExportJson() {
+    var json = JSON.stringify(gestureConfig, null, 2);
+    var blob = new Blob([json], { type: "application/json" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = "gesture_config.json";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+}
+
+function gestureImportJson() {
+    document.getElementById("gestureImportInput").click();
+}
+
+function gestureHandleImport(event) {
+    var file = event.target.files[0];
+    if (!file) return;
+
+    var reader = new FileReader();
+    reader.onload = function(e) {
+        try {
+            var imported = JSON.parse(e.target.result);
+            var gestures = Object.keys(imported);
+            for (var i = 0; i < gestures.length; i++) {
+                var gesture = gestures[i];
+                var action = imported[gesture];
+                gestureConfig[gesture] = action;
+                send({
+                    type: "set_gesture_binding",
+                    gesture: gesture,
+                    action: action
+                });
+            }
+            renderGestureList();
+            showToast("Imported " + gestures.length + " bindings", "success");
+        } catch (err) {
+            showToast("Invalid JSON file", "error");
+        }
+    };
+    reader.readAsText(file);
+
+    // Reset so the same file can be re-imported
+    event.target.value = "";
+}
+
+function formatActionDescription(action) {
+    if (!action) return "Unbound";
+
+    if (action.action === "key") {
+        var keys = action.keys || [];
+        if (keys.length === 0) return "Key: (none)";
+        return "Key: " + keys.join(" + ");
+    }
+    if (action.action === "click") {
+        return "Click: " + (action.button || "left");
+    }
+    if (action.action === "type") {
+        var text = action.text || "";
+        if (text.length > 30) text = text.substring(0, 30) + "...";
+        return "Type: \"" + text + "\"";
+    }
+    if (action.action === "exec") {
+        var cmd = action.command || "";
+        if (cmd.length > 30) cmd = cmd.substring(0, 30) + "...";
+        return "Exec: " + cmd;
+    }
+    return "Unknown";
+}
+
+function renderGestureList() {
+    var container = document.getElementById("gestureList");
+    while (container.firstChild) container.removeChild(container.firstChild);
+
+    for (var i = 0; i < GESTURE_TYPES.length; i++) {
+        var gesture = GESTURE_TYPES[i];
+        var action = gestureConfig[gesture] || null;
+        var isEditing = editingGesture === gesture;
+
+        // Gesture row
+        var row = document.createElement("div");
+        row.className = "gesture-row" + (isEditing ? " editing" : "");
+
+        var nameEl = document.createElement("div");
+        nameEl.className = "gesture-name";
+        nameEl.textContent = GESTURE_DISPLAY_NAMES[gesture];
+        row.appendChild(nameEl);
+
+        var descEl = document.createElement("div");
+        descEl.className = "gesture-action-desc" + (action ? " bound" : "");
+        descEl.textContent = formatActionDescription(action);
+        row.appendChild(descEl);
+
+        var actionsEl = document.createElement("div");
+        actionsEl.className = "gesture-row-actions";
+
+        var editBtn = document.createElement("button");
+        editBtn.className = "btn-icon";
+        editBtn.title = "Edit binding";
+        editBtn.innerHTML = "&#9998;"; // pencil
+        editBtn.setAttribute("data-gesture", gesture);
+        editBtn.onclick = function() {
+            gestureStartEdit(this.getAttribute("data-gesture"));
+        };
+        actionsEl.appendChild(editBtn);
+
+        if (action) {
+            var deleteBtn = document.createElement("button");
+            deleteBtn.className = "btn-icon danger";
+            deleteBtn.title = "Remove binding";
+            deleteBtn.innerHTML = "&times;";
+            deleteBtn.setAttribute("data-gesture", gesture);
+            deleteBtn.onclick = function() {
+                gestureDeleteBinding(this.getAttribute("data-gesture"));
+            };
+            actionsEl.appendChild(deleteBtn);
+        }
+
+        row.appendChild(actionsEl);
+        container.appendChild(row);
+
+        // Editor panel (inline below the row)
+        if (isEditing) {
+            var editor = buildEditorPanel(gesture);
+            container.appendChild(editor);
+        }
+    }
+}
+
+function gestureStartEdit(gesture) {
+    if (editingGesture === gesture) {
+        // Toggle off
+        editingGesture = null;
+        renderGestureList();
+        return;
+    }
+
+    editingGesture = gesture;
+
+    // Load current action into editor state
+    var action = gestureConfig[gesture];
+    if (action) {
+        editorActionType = action.action || "key";
+        if (editorActionType === "key") {
+            editorSelectedKeys = (action.keys || []).slice();
+        } else {
+            editorSelectedKeys = [];
+        }
+        if (editorActionType === "click") {
+            editorClickButton = action.button || "left";
+        } else {
+            editorClickButton = "left";
+        }
+        if (editorActionType === "type") {
+            editorTypeText = action.text || "";
+        } else {
+            editorTypeText = "";
+        }
+        if (editorActionType === "exec") {
+            editorExecCmd = action.command || "";
+        } else {
+            editorExecCmd = "";
+        }
+    } else {
+        editorActionType = "key";
+        editorSelectedKeys = [];
+        editorClickButton = "left";
+        editorTypeText = "";
+        editorExecCmd = "";
+    }
+
+    renderGestureList();
+}
+
+function gestureDeleteBinding(gesture) {
+    delete gestureConfig[gesture];
+    send({
+        type: "set_gesture_binding",
+        gesture: gesture,
+        action: null
+    });
+    if (editingGesture === gesture) {
+        editingGesture = null;
+    }
+    renderGestureList();
+    showToast(GESTURE_DISPLAY_NAMES[gesture] + " unbound", "info");
+}
+
+function buildEditorPanel(gesture) {
+    var panel = document.createElement("div");
+    panel.className = "gesture-editor visible";
+
+    // Action type selector
+    var typeField = document.createElement("div");
+    typeField.className = "editor-field";
+
+    var typeLabel = document.createElement("div");
+    typeLabel.className = "editor-label";
+    typeLabel.textContent = "Action Type";
+    typeField.appendChild(typeLabel);
+
+    var typeSelect = document.createElement("select");
+    typeSelect.className = "editor-select";
+    var types = [
+        { value: "key", label: "Key Press" },
+        { value: "click", label: "Mouse Click" },
+        { value: "type", label: "Type Text" },
+        { value: "exec", label: "Execute Command" }
+    ];
+    for (var i = 0; i < types.length; i++) {
+        var opt = document.createElement("option");
+        opt.value = types[i].value;
+        opt.textContent = types[i].label;
+        if (types[i].value === editorActionType) opt.selected = true;
+        typeSelect.appendChild(opt);
+    }
+    typeSelect.onchange = function() {
+        editorActionType = this.value;
+        renderGestureList();
+    };
+    typeField.appendChild(typeSelect);
+    panel.appendChild(typeField);
+
+    // Action-specific content
+    if (editorActionType === "key") {
+        panel.appendChild(buildKeyPicker());
+    } else if (editorActionType === "click") {
+        panel.appendChild(buildClickPicker());
+    } else if (editorActionType === "type") {
+        panel.appendChild(buildTextInput());
+    } else if (editorActionType === "exec") {
+        panel.appendChild(buildExecInput());
+    }
+
+    // Save / Cancel buttons
+    var actionsDiv = document.createElement("div");
+    actionsDiv.className = "editor-actions";
+
+    var saveBtn = document.createElement("button");
+    saveBtn.className = "btn btn-accent";
+    saveBtn.textContent = "Save";
+    saveBtn.setAttribute("data-gesture", gesture);
+    saveBtn.onclick = function() {
+        gestureSaveBinding(this.getAttribute("data-gesture"));
+    };
+    actionsDiv.appendChild(saveBtn);
+
+    var cancelBtn = document.createElement("button");
+    cancelBtn.className = "btn";
+    cancelBtn.textContent = "Cancel";
+    cancelBtn.onclick = function() {
+        editingGesture = null;
+        renderGestureList();
+    };
+    actionsDiv.appendChild(cancelBtn);
+
+    panel.appendChild(actionsDiv);
+    return panel;
+}
+
+function buildKeyPicker() {
+    var container = document.createElement("div");
+    container.className = "editor-field";
+
+    var label = document.createElement("div");
+    label.className = "editor-label";
+    label.textContent = "Keys";
+    container.appendChild(label);
+
+    var picker = document.createElement("div");
+    picker.className = "key-picker";
+
+    // Selected keys chips
+    var chipsEl = document.createElement("div");
+    chipsEl.className = "key-chips";
+
+    for (var i = 0; i < editorSelectedKeys.length; i++) {
+        var chip = document.createElement("span");
+        chip.className = "key-chip";
+
+        var chipText = document.createTextNode(editorSelectedKeys[i]);
+        chip.appendChild(chipText);
+
+        var removeBtn = document.createElement("span");
+        removeBtn.className = "key-chip-remove";
+        removeBtn.innerHTML = "&times;";
+        removeBtn.setAttribute("data-key", editorSelectedKeys[i]);
+        removeBtn.onclick = function() {
+            gestureRemoveKey(this.getAttribute("data-key"));
+        };
+        chip.appendChild(removeBtn);
+        chipsEl.appendChild(chip);
+    }
+    picker.appendChild(chipsEl);
+
+    // Key grid sections
+    for (var s = 0; s < KEY_SECTIONS.length; s++) {
+        var section = KEY_SECTIONS[s];
+        var sectionDiv = document.createElement("div");
+        sectionDiv.className = "key-grid-section";
+
+        var sectionLabel = document.createElement("div");
+        sectionLabel.className = "key-grid-section-label";
+        sectionLabel.textContent = section.label;
+        sectionDiv.appendChild(sectionLabel);
+
+        var grid = document.createElement("div");
+        grid.className = "key-grid";
+
+        for (var k = 0; k < section.keys.length; k++) {
+            var keyName = section.keys[k];
+            var keyBtn = document.createElement("button");
+            keyBtn.className = "key-btn";
+            if (editorSelectedKeys.indexOf(keyName) !== -1) {
+                keyBtn.classList.add("selected");
+            }
+            keyBtn.textContent = keyName;
+            keyBtn.setAttribute("data-key", keyName);
+            keyBtn.onclick = function() {
+                gestureToggleKey(this.getAttribute("data-key"));
+            };
+            grid.appendChild(keyBtn);
+        }
+
+        sectionDiv.appendChild(grid);
+        picker.appendChild(sectionDiv);
+    }
+
+    container.appendChild(picker);
+    return container;
+}
+
+function gestureToggleKey(key) {
+    var idx = editorSelectedKeys.indexOf(key);
+    if (idx === -1) {
+        editorSelectedKeys.push(key);
+    } else {
+        editorSelectedKeys.splice(idx, 1);
+    }
+    renderGestureList();
+}
+
+function gestureRemoveKey(key) {
+    var idx = editorSelectedKeys.indexOf(key);
+    if (idx !== -1) {
+        editorSelectedKeys.splice(idx, 1);
+    }
+    renderGestureList();
+}
+
+function buildClickPicker() {
+    var container = document.createElement("div");
+    container.className = "editor-field";
+
+    var label = document.createElement("div");
+    label.className = "editor-label";
+    label.textContent = "Mouse Button";
+    container.appendChild(label);
+
+    var options = document.createElement("div");
+    options.className = "click-options";
+
+    var buttons = ["left", "right", "middle"];
+    for (var i = 0; i < buttons.length; i++) {
+        var btn = document.createElement("button");
+        btn.className = "click-opt";
+        if (buttons[i] === editorClickButton) {
+            btn.classList.add("selected");
+        }
+        btn.textContent = capitalize(buttons[i]);
+        btn.setAttribute("data-button", buttons[i]);
+        btn.onclick = function() {
+            editorClickButton = this.getAttribute("data-button");
+            renderGestureList();
+        };
+        options.appendChild(btn);
+    }
+
+    container.appendChild(options);
+    return container;
+}
+
+function buildTextInput() {
+    var container = document.createElement("div");
+    container.className = "editor-field";
+
+    var label = document.createElement("div");
+    label.className = "editor-label";
+    label.textContent = "Text to Type";
+    container.appendChild(label);
+
+    var input = document.createElement("input");
+    input.type = "text";
+    input.className = "editor-input";
+    input.placeholder = "Enter text to type when gesture is detected";
+    input.value = editorTypeText;
+    input.oninput = function() {
+        editorTypeText = this.value;
+    };
+    container.appendChild(input);
+    return container;
+}
+
+function buildExecInput() {
+    var container = document.createElement("div");
+    container.className = "editor-field";
+
+    var label = document.createElement("div");
+    label.className = "editor-label";
+    label.textContent = "Command to Execute";
+    container.appendChild(label);
+
+    var input = document.createElement("input");
+    input.type = "text";
+    input.className = "editor-input";
+    input.placeholder = "e.g. xdotool key super";
+    input.value = editorExecCmd;
+    input.oninput = function() {
+        editorExecCmd = this.value;
+    };
+    container.appendChild(input);
+    return container;
+}
+
+function gestureSaveBinding(gesture) {
+    var action = null;
+
+    if (editorActionType === "key") {
+        if (editorSelectedKeys.length === 0) {
+            showToast("Select at least one key", "error");
+            return;
+        }
+        action = { action: "key", keys: editorSelectedKeys.slice() };
+    } else if (editorActionType === "click") {
+        action = { action: "click", button: editorClickButton };
+    } else if (editorActionType === "type") {
+        if (!editorTypeText) {
+            showToast("Enter text to type", "error");
+            return;
+        }
+        action = { action: "type", text: editorTypeText };
+    } else if (editorActionType === "exec") {
+        if (!editorExecCmd) {
+            showToast("Enter a command to execute", "error");
+            return;
+        }
+        action = { action: "exec", command: editorExecCmd };
+    }
+
+    gestureConfig[gesture] = action;
+    send({
+        type: "set_gesture_binding",
+        gesture: gesture,
+        action: action
+    });
+
+    editingGesture = null;
+    renderGestureList();
+    showToast(GESTURE_DISPLAY_NAMES[gesture] + " binding saved", "success");
+}
+
+// Render gesture list on page load (empty state)
+document.addEventListener("DOMContentLoaded", function() {
+    renderGestureList();
+});
 </script>
 </body>
 </html>
