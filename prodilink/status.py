@@ -110,3 +110,26 @@ class FirmwareStatus:
     @property
     def hid_frequency(self) -> int | None:
         return self._a(AI.HID_FREQUENCY)
+
+    def to_dict(self) -> dict:
+        """Return all status properties as a JSON-serializable dict."""
+        return {
+            "is_snc_enabled": self.is_snc_enabled,
+            "is_acc_enabled": self.is_acc_enabled,
+            "is_gyro_enabled": self.is_gyro_enabled,
+            "is_quaternion_enabled": self.is_quaternion_enabled,
+            "is_navigation_enabled": self.is_navigation_enabled,
+            "is_gesture_enabled": self.is_gesture_enabled,
+            "is_pressure_enabled": self.is_pressure_enabled,
+            "is_pinch_pressure_enabled": self.is_pinch_pressure_enabled,
+            "is_air_touch_enabled": self.is_air_touch_enabled,
+            "is_nav_to_hid_enabled": self.is_nav_to_hid_enabled,
+            "is_nav_to_app_enabled": self.is_nav_to_app_enabled,
+            "is_gesture_to_hid_enabled": self.is_gesture_to_hid_enabled,
+            "mapper_mode": self.mapper_mode,
+            "hand": self.hand,
+            "band_mode": self.band_mode,
+            "pointer_speed": list(self.pointer_speed),
+            "scroll_speed": self.scroll_speed,
+            "hid_frequency": self.hid_frequency,
+        }

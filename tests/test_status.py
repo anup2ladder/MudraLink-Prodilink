@@ -145,3 +145,30 @@ class TestStatusUpdate:
         assert status.hand == "left"
         # General status should still be intact
         assert status.is_gesture_enabled is True
+
+
+class TestStatusDict:
+    def test_empty_status_dict(self):
+        s = FirmwareStatus()
+        d = s.to_dict()
+        assert isinstance(d, dict)
+        assert d["is_gesture_enabled"] is False
+        assert d["hand"] == "right"
+
+    def test_populated_status_dict(self):
+        s = FirmwareStatus()
+        general = [0] * 26
+        general[0] = 0x01
+        general[13] = 1  # gesture
+        general[19] = 1  # snc
+        s.update(bytes(general))
+        airmouse = [0] * 18
+        airmouse[0] = 0x02
+        airmouse[9] = 1  # left hand
+        airmouse[5] = 1  # keyboard
+        s.update(bytes(airmouse))
+        d = s.to_dict()
+        assert d["is_gesture_enabled"] is True
+        assert d["is_snc_enabled"] is True
+        assert d["hand"] == "left"
+        assert d["mapper_mode"] == "keyboard"
