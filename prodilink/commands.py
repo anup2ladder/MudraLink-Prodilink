@@ -162,6 +162,7 @@ COMMAND_BYTES: dict[FirmwareCommand, bytes] = {
     FirmwareCommand.STOP_ADVERTISING:        bytes([0x0a, 0x01]),
     FirmwareCommand.GENERIC_COMMAND:         bytes([0x00]),
     FirmwareCommand.SHIPPING_MODE:           bytes([0xff, 0x01]),
+    # TODO: verify - collides with GET_FIRMWARE_VERSION [0x01], needs device testing
     FirmwareCommand.ENTER_TO_DFU_MODE:       bytes([0x01]),
 }
 
@@ -357,6 +358,12 @@ class CommandBuilder:
     # --- System ---
     @staticmethod
     def enter_dfu() -> bytes:
+        """Enter DFU mode. WARNING: byte [0x01] collides with GET_FIRMWARE_VERSION."""
+        import logging
+        logging.getLogger("prodilink.commands").warning(
+            "enter_dfu() sends [0x01] which collides with GET_FIRMWARE_VERSION. "
+            "This command is unverified - use with caution."
+        )
         return bytes(_cmd(FirmwareCommand.ENTER_TO_DFU_MODE))
 
     @staticmethod

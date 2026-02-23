@@ -145,6 +145,13 @@ class TestSystemCommands:
         assert CommandBuilder.recenter_imu() == bytes([0x51, 0x00])
 
 
+class TestDFUCollision:
+    def test_dfu_and_firmware_version_collision_documented(self):
+        """Both map to [0x01] - this test documents the known collision."""
+        assert CommandBuilder.enter_dfu() == bytes([0x01])
+        assert COMMAND_BYTES[FirmwareCommand.GET_FIRMWARE_VERSION] == bytes([0x01])
+
+
 class TestCommandImmutability:
     def test_builder_returns_new_bytes(self):
         """Ensure calling a builder twice returns independent copies."""
