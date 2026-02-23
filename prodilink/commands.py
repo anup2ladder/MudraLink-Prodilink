@@ -344,7 +344,12 @@ class CommandBuilder:
 
     @staticmethod
     def update_hid_mapping(data: bytes) -> bytes:
-        """Write HID mapping data to the device. data = the mapper payload bytes."""
+        """Write HID mapping data to the device.
+
+        Template [0x92, 0x03, 0x00]: byte[2] is a placeholder.
+        prefix[:2] extracts [0x92, 0x03] (command + sub-command),
+        caller's data is appended as the payload.
+        """
         prefix = _cmd(FirmwareCommand.UPDATE_HID_MAPPING)
         return bytes(prefix[:2]) + data
 

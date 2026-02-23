@@ -238,6 +238,7 @@ class ProdiServer:
                     return {"type": "mapper_data", "hex": data.hex()}
                 except TimeoutError:
                     return {"type": "error", "message": "Mapper data timeout"}
+            return {"type": "error", "message": f"Unknown key: {key}"}
 
         if cmd == "set_hid_mapping":
             hex_data = msg.get("data", "")
