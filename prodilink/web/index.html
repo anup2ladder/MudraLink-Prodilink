@@ -709,6 +709,138 @@ input[type="range"]:disabled {
     opacity: 0.5;
     pointer-events: none;
 }
+
+/* ── Live Sensors Tab ── */
+
+.sensors-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+}
+
+.sensors-grid .sensor-card-full {
+    grid-column: 1 / -1;
+}
+
+@media (max-width: 768px) {
+    .sensors-grid { grid-template-columns: 1fr; }
+}
+
+.sensor-canvas-wrap {
+    position: relative;
+    width: 100%;
+}
+
+.sensor-canvas-wrap canvas {
+    display: block;
+    width: 100%;
+    border-radius: 6px;
+    background: #0e0e16;
+}
+
+/* Pressure gauge */
+.pressure-gauge-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 10px 0;
+}
+
+.pressure-gauge-wrap canvas {
+    background: transparent;
+}
+
+.pressure-label {
+    font-size: 48px;
+    font-weight: 700;
+    color: var(--text);
+    margin-top: -30px;
+    position: relative;
+    z-index: 1;
+}
+
+.pressure-label .pressure-unit {
+    font-size: 20px;
+    color: var(--text-dim);
+    font-weight: 400;
+}
+
+/* Chart legend */
+.chart-legend {
+    display: flex;
+    gap: 16px;
+    margin-top: 10px;
+    justify-content: center;
+}
+
+.chart-legend-item {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+    color: var(--text-dim);
+}
+
+.chart-legend-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+/* Gesture log */
+.gesture-log-list {
+    height: 200px;
+    overflow-y: auto;
+    font-family: 'JetBrains Mono', 'Cascadia Code', 'Fira Code', 'Consolas', monospace;
+    font-size: 12px;
+    line-height: 1.8;
+}
+
+.gesture-log-list::-webkit-scrollbar { width: 6px; }
+.gesture-log-list::-webkit-scrollbar-track { background: transparent; }
+.gesture-log-list::-webkit-scrollbar-thumb { background: #2a2a3e; border-radius: 3px; }
+
+.gesture-log-entry {
+    padding: 2px 8px;
+    border-radius: 4px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.gesture-log-entry:hover { background: #1a1a2e; }
+
+.gesture-log-time {
+    color: var(--text-dim);
+    flex-shrink: 0;
+}
+
+.gesture-log-name {
+    font-weight: 600;
+    color: var(--accent);
+}
+
+.gesture-log-empty {
+    text-align: center;
+    padding: 40px;
+    color: var(--text-dim);
+    font-size: 13px;
+    font-family: inherit;
+}
+
+.gesture-log-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 10px;
+    align-items: center;
+}
+
+.gesture-log-count {
+    font-size: 12px;
+    color: var(--text-dim);
+    margin-left: auto;
+}
 </style>
 </head>
 <body>
@@ -1025,12 +1157,80 @@ input[type="range"]:disabled {
     </div>
 </div>
 
-<!-- Tab: Live Sensors (placeholder) -->
+<!-- Tab: Live Sensors -->
 <div class="tab-content" id="tab-sensors">
-    <div class="placeholder">
-        <svg viewBox="0 0 24 24"><path d="M3.5 18.49l6-6.01 4 4L22 6.92l-1.41-1.41-7.09 7.97-4-4L2 16.99z"/></svg>
-        <p>Live Sensors</p>
-        <small>Coming soon -- real-time IMU, SNC, and pressure visualization</small>
+    <div class="sensors-grid">
+        <!-- Pressure Gauge -->
+        <div class="card">
+            <div class="card-title">
+                <svg viewBox="0 0 24 24"><path d="M20.38 8.57l-1.23 1.85a8 8 0 0 1-.22 7.58H5.07A8 8 0 0 1 15.58 6.85l1.85-1.23A10 10 0 0 0 3.35 19a2 2 0 0 0 1.72 1h13.85a2 2 0 0 0 1.74-1 10 10 0 0 0-.27-10.44z"/><path d="M10.59 15.41a2 2 0 0 0 2.83 0l5.66-8.49-8.49 5.66a2 2 0 0 0 0 2.83z"/></svg>
+                Pressure
+            </div>
+            <div class="pressure-gauge-wrap">
+                <canvas id="pressureCanvas" width="280" height="160"></canvas>
+                <div class="pressure-label">
+                    <span id="pressureDisplay">0</span><span class="pressure-unit">%</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Navigation Delta -->
+        <div class="card">
+            <div class="card-title">
+                <svg viewBox="0 0 24 24"><path d="M12 2L4.5 20.29l.71.71L12 18l6.79 3 .71-.71z"/></svg>
+                Navigation Delta
+            </div>
+            <div class="sensor-canvas-wrap">
+                <canvas id="navCanvas" width="400" height="260"></canvas>
+            </div>
+        </div>
+
+        <!-- Accelerometer Chart -->
+        <div class="card">
+            <div class="card-title">
+                <svg viewBox="0 0 24 24"><path d="M3.5 18.49l6-6.01 4 4L22 6.92l-1.41-1.41-7.09 7.97-4-4L2 16.99z"/></svg>
+                Accelerometer
+            </div>
+            <div class="sensor-canvas-wrap">
+                <canvas id="accelCanvas" width="560" height="200"></canvas>
+            </div>
+            <div class="chart-legend">
+                <div class="chart-legend-item"><span class="chart-legend-dot" style="background:#ff4466;"></span>X</div>
+                <div class="chart-legend-item"><span class="chart-legend-dot" style="background:#00d4aa;"></span>Y</div>
+                <div class="chart-legend-item"><span class="chart-legend-dot" style="background:#4488ff;"></span>Z</div>
+            </div>
+        </div>
+
+        <!-- Gyroscope Chart -->
+        <div class="card">
+            <div class="card-title">
+                <svg viewBox="0 0 24 24"><path d="M3.5 18.49l6-6.01 4 4L22 6.92l-1.41-1.41-7.09 7.97-4-4L2 16.99z"/></svg>
+                Gyroscope
+            </div>
+            <div class="sensor-canvas-wrap">
+                <canvas id="gyroCanvas" width="560" height="200"></canvas>
+            </div>
+            <div class="chart-legend">
+                <div class="chart-legend-item"><span class="chart-legend-dot" style="background:#ff4466;"></span>X</div>
+                <div class="chart-legend-item"><span class="chart-legend-dot" style="background:#00d4aa;"></span>Y</div>
+                <div class="chart-legend-item"><span class="chart-legend-dot" style="background:#4488ff;"></span>Z</div>
+            </div>
+        </div>
+
+        <!-- Gesture Log -->
+        <div class="card sensor-card-full">
+            <div class="card-title">
+                <svg viewBox="0 0 24 24"><path d="M18 16v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2zm-5 0h-2v-2h2v2zm0-4h-2V8h2v4zm-1 10c1.1 0 2-.9 2-2h-4c0 1.1.89 2 2 2z"/></svg>
+                Gesture Log
+            </div>
+            <div class="gesture-log-list" id="gestureLogList">
+                <div class="gesture-log-empty">No gestures detected yet</div>
+            </div>
+            <div class="gesture-log-actions">
+                <button class="btn" onclick="clearGestureLog()">Clear</button>
+                <span class="gesture-log-count" id="gestureLogCount">0 gestures</span>
+            </div>
+        </div>
     </div>
 </div>
 
@@ -1160,10 +1360,12 @@ function handleMessage(msg) {
 
         case "gesture":
             addEvent("gesture", msg.value);
+            pushGestureLog(msg.value);
             break;
 
         case "pressure":
             addEvent("pressure", msg.value);
+            pressureTarget = msg.value;
             break;
 
         case "button":
@@ -1172,6 +1374,7 @@ function handleMessage(msg) {
 
         case "nav_delta":
             addEvent("nav_delta", "dx=" + msg.dx + " dy=" + msg.dy);
+            pushNavPoint(msg.dx, msg.dy);
             break;
 
         case "nav_direction":
@@ -1190,6 +1393,7 @@ function handleMessage(msg) {
 
         case "imu":
             addEvent("imu", "ax=" + msg.ax + " ay=" + msg.ay + " az=" + msg.az);
+            pushImuSample(msg);
             break;
 
         case "snc":
@@ -1821,6 +2025,410 @@ document.addEventListener("DOMContentLoaded", function() {
 document.getElementById("scanModal").addEventListener("click", function(e) {
     if (e.target === this) closeScanModal();
 });
+
+/* ────────────────────────────────────────────
+   Live Sensors -- Data Structures
+   ──────────────────────────────────────────── */
+
+var IMU_BUFFER_MAX = 300;
+var imuBuffer = {
+    ax: [], ay: [], az: [],
+    gx: [], gy: [], gz: []
+};
+
+var pressureValue = 0;
+var pressureTarget = 0;
+
+var navPoints = [];
+var MAX_NAV_POINTS = 100;
+var navCumX = 0;
+var navCumY = 0;
+
+var gestureLog = [];
+var MAX_GESTURE_LOG = 50;
+
+/* ────────────────────────────────────────────
+   Live Sensors -- Data Push Helpers
+   ──────────────────────────────────────────── */
+
+function pushImuSample(msg) {
+    var axes = ["ax", "ay", "az", "gx", "gy", "gz"];
+    for (var i = 0; i < axes.length; i++) {
+        var axis = axes[i];
+        var value = msg[axis];
+        if (value === undefined) value = 0;
+        imuBuffer[axis].push(value);
+        if (imuBuffer[axis].length > IMU_BUFFER_MAX) {
+            imuBuffer[axis].shift();
+        }
+    }
+}
+
+function pushNavPoint(dx, dy) {
+    navCumX += dx;
+    navCumY += dy;
+    navPoints.push({ dx: dx, dy: dy, cumX: navCumX, cumY: navCumY, time: Date.now() });
+    if (navPoints.length > MAX_NAV_POINTS) {
+        navPoints.shift();
+    }
+}
+
+function pushGestureLog(name) {
+    var now = new Date();
+    var time = padZero(now.getHours()) + ":" +
+               padZero(now.getMinutes()) + ":" +
+               padZero(now.getSeconds());
+
+    gestureLog.unshift({ name: name, time: time });
+    if (gestureLog.length > MAX_GESTURE_LOG) {
+        gestureLog.pop();
+    }
+    renderGestureLog();
+}
+
+function renderGestureLog() {
+    var list = document.getElementById("gestureLogList");
+    while (list.firstChild) list.removeChild(list.firstChild);
+
+    if (gestureLog.length === 0) {
+        var empty = document.createElement("div");
+        empty.className = "gesture-log-empty";
+        empty.textContent = "No gestures detected yet";
+        list.appendChild(empty);
+    } else {
+        for (var i = 0; i < gestureLog.length; i++) {
+            var entry = document.createElement("div");
+            entry.className = "gesture-log-entry";
+
+            var timeEl = document.createElement("span");
+            timeEl.className = "gesture-log-time";
+            timeEl.textContent = gestureLog[i].time;
+
+            var nameEl = document.createElement("span");
+            nameEl.className = "gesture-log-name";
+            nameEl.textContent = gestureLog[i].name;
+
+            entry.appendChild(timeEl);
+            entry.appendChild(nameEl);
+            list.appendChild(entry);
+        }
+    }
+
+    document.getElementById("gestureLogCount").textContent = gestureLog.length + " gestures";
+}
+
+function clearGestureLog() {
+    gestureLog = [];
+    renderGestureLog();
+}
+
+/* ────────────────────────────────────────────
+   Live Sensors -- Canvas Rendering
+   ──────────────────────────────────────────── */
+
+var SENSOR_COLORS = {
+    x: "#ff4466",
+    y: "#00d4aa",
+    z: "#4488ff"
+};
+
+function isSensorsTabActive() {
+    var tab = document.getElementById("tab-sensors");
+    return tab && tab.classList.contains("active");
+}
+
+function drawPressureGauge() {
+    var canvas = document.getElementById("pressureCanvas");
+    if (!canvas) return;
+    var ctx = canvas.getContext("2d");
+    var w = canvas.width;
+    var h = canvas.height;
+
+    ctx.clearRect(0, 0, w, h);
+
+    // Smoothly animate toward target
+    pressureValue += (pressureTarget - pressureValue) * 0.15;
+
+    var cx = w / 2;
+    var cy = h - 10;
+    var radius = Math.min(cx, cy) - 20;
+    var startAngle = Math.PI;
+    var endAngle = 2 * Math.PI;
+    var lineWidth = 14;
+
+    // Background arc
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, startAngle, endAngle);
+    ctx.strokeStyle = "#1e1e2e";
+    ctx.lineWidth = lineWidth;
+    ctx.lineCap = "round";
+    ctx.stroke();
+
+    // Value arc
+    var fraction = Math.max(0, Math.min(1, pressureValue));
+    var valueAngle = startAngle + fraction * Math.PI;
+    if (fraction > 0.005) {
+        ctx.beginPath();
+        ctx.arc(cx, cy, radius, startAngle, valueAngle);
+        ctx.strokeStyle = "#00d4aa";
+        ctx.lineWidth = lineWidth;
+        ctx.lineCap = "round";
+        ctx.stroke();
+    }
+
+    // Tick marks
+    ctx.strokeStyle = "#2a2a3e";
+    ctx.lineWidth = 1;
+    for (var i = 0; i <= 10; i++) {
+        var angle = startAngle + (i / 10) * Math.PI;
+        var innerR = radius - lineWidth / 2 - 6;
+        var outerR = radius - lineWidth / 2 - 2;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(angle) * innerR, cy + Math.sin(angle) * innerR);
+        ctx.lineTo(cx + Math.cos(angle) * outerR, cy + Math.sin(angle) * outerR);
+        ctx.stroke();
+    }
+
+    // Tick labels: 0 and 100
+    ctx.fillStyle = "#8888a0";
+    ctx.font = "11px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    var labelR = radius + lineWidth / 2 + 12;
+    ctx.fillText("0", cx + Math.cos(startAngle) * labelR, cy + Math.sin(startAngle) * labelR);
+    ctx.fillText("100", cx + Math.cos(endAngle) * labelR, cy + Math.sin(endAngle) * labelR);
+
+    // Update numeric display
+    var display = document.getElementById("pressureDisplay");
+    if (display) {
+        display.textContent = Math.round(fraction * 100);
+    }
+}
+
+function drawLineChart(canvasId, axes, data) {
+    var canvas = document.getElementById(canvasId);
+    if (!canvas) return;
+    var ctx = canvas.getContext("2d");
+    var w = canvas.width;
+    var h = canvas.height;
+
+    ctx.clearRect(0, 0, w, h);
+
+    var marginLeft = 50;
+    var marginRight = 10;
+    var marginTop = 10;
+    var marginBottom = 20;
+    var plotW = w - marginLeft - marginRight;
+    var plotH = h - marginTop - marginBottom;
+
+    // Determine Y range across all axes
+    var yMin = Infinity;
+    var yMax = -Infinity;
+    var hasData = false;
+
+    for (var a = 0; a < axes.length; a++) {
+        var buf = data[axes[a]];
+        for (var i = 0; i < buf.length; i++) {
+            if (buf[i] < yMin) yMin = buf[i];
+            if (buf[i] > yMax) yMax = buf[i];
+            hasData = true;
+        }
+    }
+
+    if (!hasData) {
+        yMin = -1;
+        yMax = 1;
+    }
+
+    // Add 10% padding to range
+    var range = yMax - yMin;
+    if (range < 0.001) range = 2;
+    var padding = range * 0.1;
+    yMin -= padding;
+    yMax += padding;
+
+    // Grid lines
+    ctx.strokeStyle = "#1a1a2e";
+    ctx.lineWidth = 1;
+    ctx.fillStyle = "#555";
+    ctx.font = "10px system-ui, sans-serif";
+    ctx.textAlign = "right";
+
+    var gridLines = 5;
+    for (var g = 0; g <= gridLines; g++) {
+        var gy = marginTop + (g / gridLines) * plotH;
+        var gVal = yMax - (g / gridLines) * (yMax - yMin);
+
+        ctx.beginPath();
+        ctx.moveTo(marginLeft, gy);
+        ctx.lineTo(marginLeft + plotW, gy);
+        ctx.stroke();
+
+        ctx.fillText(gVal.toFixed(1), marginLeft - 6, gy + 3);
+    }
+
+    // Zero line if in range
+    if (yMin < 0 && yMax > 0) {
+        var zeroY = marginTop + ((yMax - 0) / (yMax - yMin)) * plotH;
+        ctx.strokeStyle = "#2a2a3e";
+        ctx.lineWidth = 1;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(marginLeft, zeroY);
+        ctx.lineTo(marginLeft + plotW, zeroY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+    }
+
+    // Draw each axis line
+    var colorKeys = ["x", "y", "z"];
+    for (var a = 0; a < axes.length; a++) {
+        var buf = data[axes[a]];
+        if (buf.length < 2) continue;
+
+        ctx.beginPath();
+        ctx.strokeStyle = SENSOR_COLORS[colorKeys[a]];
+        ctx.lineWidth = 1.5;
+
+        for (var i = 0; i < buf.length; i++) {
+            var x = marginLeft + (i / (IMU_BUFFER_MAX - 1)) * plotW;
+            var y = marginTop + ((yMax - buf[i]) / (yMax - yMin)) * plotH;
+            if (i === 0) {
+                ctx.moveTo(x, y);
+            } else {
+                ctx.lineTo(x, y);
+            }
+        }
+        ctx.stroke();
+    }
+
+    // Plot border
+    ctx.strokeStyle = "#1e1e2e";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(marginLeft, marginTop, plotW, plotH);
+}
+
+function drawNavDelta() {
+    var canvas = document.getElementById("navCanvas");
+    if (!canvas) return;
+    var ctx = canvas.getContext("2d");
+    var w = canvas.width;
+    var h = canvas.height;
+
+    ctx.clearRect(0, 0, w, h);
+
+    var cx = w / 2;
+    var cy = h / 2;
+
+    // Background grid
+    ctx.strokeStyle = "#1a1a2e";
+    ctx.lineWidth = 1;
+
+    // Concentric rings
+    for (var r = 1; r <= 4; r++) {
+        var ringR = r * 30;
+        ctx.beginPath();
+        ctx.arc(cx, cy, ringR, 0, 2 * Math.PI);
+        ctx.stroke();
+    }
+
+    // Crosshair
+    ctx.strokeStyle = "#2a2a3e";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(cx, 10);
+    ctx.lineTo(cx, h - 10);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(10, cy);
+    ctx.lineTo(w - 10, cy);
+    ctx.stroke();
+
+    // Center dot
+    ctx.fillStyle = "#2a2a3e";
+    ctx.beginPath();
+    ctx.arc(cx, cy, 3, 0, 2 * Math.PI);
+    ctx.fill();
+
+    if (navPoints.length === 0) {
+        // Label when empty
+        ctx.fillStyle = "#555";
+        ctx.font = "12px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("Waiting for nav events...", cx, h - 16);
+        return;
+    }
+
+    var now = Date.now();
+    var scale = 3;
+
+    // Draw trail dots (raw deltas relative to center)
+    for (var i = 0; i < navPoints.length; i++) {
+        var pt = navPoints[i];
+        var age = (now - pt.time) / 5000;
+        var alpha = Math.max(0.05, 1 - age);
+
+        var px = cx + pt.dx * scale;
+        var py = cy + pt.dy * scale;
+
+        // Clamp to canvas
+        px = Math.max(4, Math.min(w - 4, px));
+        py = Math.max(4, Math.min(h - 4, py));
+
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = "#00d4aa";
+        ctx.beginPath();
+        ctx.arc(px, py, 3, 0, 2 * Math.PI);
+        ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    // Draw cumulative position as bright dot
+    var cumPx = cx + navCumX * scale;
+    var cumPy = cy + navCumY * scale;
+    cumPx = Math.max(6, Math.min(w - 6, cumPx));
+    cumPy = Math.max(6, Math.min(h - 6, cumPy));
+
+    // Glow
+    ctx.shadowColor = "#00d4aa";
+    ctx.shadowBlur = 10;
+    ctx.fillStyle = "#00ffcc";
+    ctx.beginPath();
+    ctx.arc(cumPx, cumPy, 5, 0, 2 * Math.PI);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    // Cumulative label
+    ctx.fillStyle = "#8888a0";
+    ctx.font = "11px system-ui, sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText("cum: (" + navCumX + ", " + navCumY + ")", 8, h - 8);
+}
+
+/* ────────────────────────────────────────────
+   Live Sensors -- Animation Loop
+   ──────────────────────────────────────────── */
+
+var sensorAnimFrame = null;
+var lastSensorDraw = 0;
+var SENSOR_FPS = 30;
+var SENSOR_INTERVAL = 1000 / SENSOR_FPS;
+
+function sensorRenderLoop(timestamp) {
+    sensorAnimFrame = requestAnimationFrame(sensorRenderLoop);
+
+    if (!isSensorsTabActive()) return;
+
+    if (timestamp - lastSensorDraw < SENSOR_INTERVAL) return;
+    lastSensorDraw = timestamp;
+
+    drawPressureGauge();
+    drawLineChart("accelCanvas", ["ax", "ay", "az"], imuBuffer);
+    drawLineChart("gyroCanvas", ["gx", "gy", "gz"], imuBuffer);
+    drawNavDelta();
+}
+
+// Start the render loop on load
+requestAnimationFrame(sensorRenderLoop);
 </script>
 </body>
 </html>
