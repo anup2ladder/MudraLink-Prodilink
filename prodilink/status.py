@@ -27,7 +27,7 @@ class FirmwareStatus:
             self._airmouse = d
 
     def _g(self, idx: int) -> bool:
-        return bool(self._general and len(self._general) > idx and self._general[idx] == 1)
+        return bool(self._general and len(self._general) > idx and self._general[idx] != 0)
 
     def _a(self, idx: int) -> int | None:
         if self._airmouse and len(self._airmouse) > idx:
@@ -85,18 +85,24 @@ class FirmwareStatus:
         return self._a(AI.GESTURE_TO_HID) == 1
 
     @property
-    def mapper_mode(self) -> str:
+    def mapper_mode(self) -> str | None:
         v = self._a(AI.MAPPER_MODE)
+        if v is None:
+            return None
         return "keyboard" if v == 1 else "mouse"
 
     @property
-    def hand(self) -> str:
+    def hand(self) -> str | None:
         v = self._a(AI.HAND)
+        if v is None:
+            return None
         return "left" if v == 1 else "right"
 
     @property
-    def band_mode(self) -> str:
+    def band_mode(self) -> str | None:
         v = self._a(AI.BAND_MODE)
+        if v is None:
+            return None
         return "mudra_link" if v == 1 else "mudra_band"
 
     @property
@@ -106,6 +112,10 @@ class FirmwareStatus:
     @property
     def scroll_speed(self) -> int | None:
         return self._a(AI.SCROLL_SPEED)
+
+    @property
+    def scroll_direction(self) -> int | None:
+        return self._a(AI.SCROLL_DIRECTION)
 
     @property
     def hid_frequency(self) -> int | None:
@@ -131,5 +141,6 @@ class FirmwareStatus:
             "band_mode": self.band_mode,
             "pointer_speed": list(self.pointer_speed),
             "scroll_speed": self.scroll_speed,
+            "scroll_direction": self.scroll_direction,
             "hid_frequency": self.hid_frequency,
         }

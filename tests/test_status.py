@@ -63,9 +63,9 @@ class TestGeneralStatus:
 class TestAirMouseStatus:
     def test_defaults_before_update(self):
         status = FirmwareStatus()
-        assert status.mapper_mode == "mouse"
-        assert status.hand == "right"
-        assert status.band_mode == "mudra_band"
+        assert status.mapper_mode is None
+        assert status.hand is None
+        assert status.band_mode is None
         assert status.pointer_speed == (0, 0)
 
     def test_parse_airmouse_status(self):
@@ -153,7 +153,7 @@ class TestStatusDict:
         d = s.to_dict()
         assert isinstance(d, dict)
         assert d["is_gesture_enabled"] is False
-        assert d["hand"] == "right"
+        assert d["hand"] is None
 
     def test_populated_status_dict(self):
         s = FirmwareStatus()
@@ -172,3 +172,43 @@ class TestStatusDict:
         assert d["is_snc_enabled"] is True
         assert d["hand"] == "left"
         assert d["mapper_mode"] == "keyboard"
+
+
+class TestStatusNoneDefaults:
+    def test_hand_none_before_update(self):
+        status = FirmwareStatus()
+        assert status.hand is None
+
+    def test_mapper_mode_none_before_update(self):
+        status = FirmwareStatus()
+        assert status.mapper_mode is None
+
+    def test_band_mode_none_before_update(self):
+        status = FirmwareStatus()
+        assert status.band_mode is None
+
+
+class TestStatusBooleanRobustness:
+    def test_g_treats_nonzero_as_enabled(self):
+        """Non-1 nonzero values should still be truthy."""
+        data = [0] * 26
+        data[0] = 0x01
+        data[13] = 2  # gesture = 2 (not 1)
+        status = FirmwareStatus()
+        status.update(bytes(data))
+        assert status.is_gesture_enabled is True
+
+
+class TestScrollDirection:
+    def test_scroll_direction_property(self):
+        data = [0] * 18
+        data[0] = 0x02
+        data[16] = 1
+        status = FirmwareStatus()
+        status.update(bytes(data))
+        assert status.scroll_direction == 1
+
+    def test_scroll_direction_in_dict(self):
+        status = FirmwareStatus()
+        d = status.to_dict()
+        assert "scroll_direction" in d
