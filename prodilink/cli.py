@@ -125,7 +125,13 @@ async def _dispatch(args):
 
 async def _get_device(address=None):
     from .device import MudraLink
+    from .ble import BleConnection
     if address:
+        # Try bonded/scanned devices first for proper D-Bus details
+        found = await BleConnection.discover(timeout=5.0)
+        match = next((d for d in found if d.address == address), None)
+        if match:
+            return MudraLink(match)
         return MudraLink.from_address(address)
     return await MudraLink.discover()
 
@@ -304,10 +310,7 @@ async def _cmd_mapper(args):
 
     sys.path.insert(0, str(tools_dir))
     from gesture_mapper import main as mapper_main
-    sys.argv = ["prodilink mapper"]
-    if args.config:
-        sys.argv.append(args.config)
-    await mapper_main()
+    await mapper_main(config_path=args.config)
 
 
 async def _cmd_rebind(args):

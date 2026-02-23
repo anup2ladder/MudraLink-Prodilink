@@ -113,10 +113,9 @@ def execute_action(action_config: dict, gesture_name: str):
                 print(f"  [!] exec error: {e}")
 
 
-async def main():
-    # Handle args
-    config_path = None
-    if len(sys.argv) > 1:
+async def main(config_path: str | None = None):
+    # Handle args only if called standalone (no explicit config_path)
+    if config_path is None and len(sys.argv) > 1:
         if sys.argv[1] == "--generate-config":
             print(json.dumps(DEFAULT_CONFIG, indent=2))
             return
