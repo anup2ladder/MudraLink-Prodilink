@@ -3,7 +3,9 @@
 All UUIDs, enums, and parsers extracted from the official Mudra SDKs.
 See re/protocol/PROTOCOL_REFERENCE.md for full documentation.
 """
+from dataclasses import dataclass
 from enum import IntEnum
+import struct
 
 
 class Service:
@@ -102,6 +104,47 @@ class AirMouseStatusIndex:
 
 
 CHARGING_TRUE = 0x7B
+
+# IMU data: 6 signed-16-bit LE values per sample (ax, ay, az, gx, gy, gz)
+IMU_SAMPLE_SIZE = 12  # 6 axes * 2 bytes each
+
+
+@dataclass(slots=True)
+class IMUSample:
+    """A single 6-axis IMU reading (accelerometer + gyroscope)."""
+    ax: float
+    ay: float
+    az: float
+    gx: float
+    gy: float
+    gz: float
+
+
+def parse_imu_packet(data: bytes) -> list[IMUSample]:
+    """Parse an IMU notification into one or more IMUSample objects.
+
+    Each sample is 12 bytes: 6 signed-16-bit LE values (ax, ay, az, gx, gy, gz).
+    A single BLE notification may contain multiple samples.
+    Returns empty list for short/malformed packets.
+    """
+    if len(data) < IMU_SAMPLE_SIZE:
+        return []
+
+    samples = []
+    offset = 0
+    while offset + IMU_SAMPLE_SIZE <= len(data):
+        values = struct.unpack_from("<6h", data, offset)
+        samples.append(IMUSample(
+            ax=float(values[0]),
+            ay=float(values[1]),
+            az=float(values[2]),
+            gx=float(values[3]),
+            gy=float(values[4]),
+            gz=float(values[5]),
+        ))
+        offset += IMU_SAMPLE_SIZE
+
+    return samples
 
 
 def _signed16(low: int, high: int) -> int:

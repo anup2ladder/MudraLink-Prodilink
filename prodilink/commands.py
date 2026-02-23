@@ -330,6 +330,34 @@ class CommandBuilder:
         cmd[2] = modifier & 0xFF
         return bytes(cmd)
 
+    @staticmethod
+    def get_mouse_hid_mapper() -> bytes:
+        """Request the current mouse HID mapper data (triggers 122-byte response)."""
+        return bytes(_cmd(FirmwareCommand.GET_MOUSE_HID_MAPPER))
+
+    @staticmethod
+    def get_keyboard_hid_mapper() -> bytes:
+        """Request the current keyboard HID mapper data (triggers 122-byte response)."""
+        return bytes(_cmd(FirmwareCommand.GET_KEYBOARD_HID_MAPPER))
+
+    @staticmethod
+    def update_hid_mapping(data: bytes) -> bytes:
+        """Write HID mapping data to the device. data = the mapper payload bytes."""
+        prefix = _cmd(FirmwareCommand.UPDATE_HID_MAPPING)
+        return bytes(prefix[:2]) + data
+
+    @staticmethod
+    def reset_mapper_mode() -> bytes:
+        """Reset mapper to factory defaults."""
+        return bytes(_cmd(FirmwareCommand.RESET_MAPPER_MODE))
+
+    @staticmethod
+    def set_hid_frequency(freq: int) -> bytes:
+        """Set HID report frequency."""
+        cmd = _cmd(FirmwareCommand.HID_FREQUENCY)
+        cmd[2] = freq & 0xFF
+        return bytes(cmd)
+
     # --- System ---
     @staticmethod
     def enter_dfu() -> bytes:
