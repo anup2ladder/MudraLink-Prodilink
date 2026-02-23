@@ -74,6 +74,24 @@ class NavigationDirection(IntEnum):
     REVERSE_OUTWARD = 80
 
 
+class _UnknownDirection:
+    """Wrapper for unrecognized navigation direction bytes."""
+    __slots__ = ("value",)
+
+    def __init__(self, value: int):
+        self.value = value
+
+    @property
+    def name(self) -> str:
+        return f"UNKNOWN_{self.value}"
+
+    def __repr__(self) -> str:
+        return f"NavigationDirection.UNKNOWN_{self.value}"
+
+    def __int__(self) -> int:
+        return self.value
+
+
 class GeneralStatusIndex:
     """Byte indexes into the general status array (notification byte[0] = 0x01)."""
     QUATERNION = 2
@@ -187,7 +205,7 @@ def parse_command_notification(data: bytes) -> tuple:
         try:
             direction = NavigationDirection(data[1])
         except ValueError:
-            direction = data[1]
+            direction = _UnknownDirection(data[1])
         return ("navigation_direction", direction)
 
     if tag == 0x01 and len(data) >= 2:

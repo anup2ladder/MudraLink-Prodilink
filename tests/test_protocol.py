@@ -131,6 +131,15 @@ class TestSystemEvents:
         assert parse_command_notification(bytes()) == ("unknown", bytes())
 
 
+class TestNavigationDirectionFallback:
+    def test_unknown_direction_has_name(self):
+        """Unknown direction values should have a .name property, not crash."""
+        event, payload = parse_command_notification(bytes([0x65, 0x0B]))  # 11 = unknown
+        assert event == "navigation_direction"
+        assert hasattr(payload, 'name')
+        assert "UNKNOWN" in payload.name
+
+
 class TestBatteryParser:
     def test_battery_level(self):
         assert parse_battery(bytes([66])) == 66
