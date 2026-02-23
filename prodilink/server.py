@@ -17,6 +17,8 @@ from websockets.datastructures import Headers
 from .device import MudraLink
 from .ble import BleConnection
 from .protocol import GestureType, NavigationDirection, IMUSample
+from .bindings import GestureBinding, BindingConfig
+from .executor import BindingExecutor
 
 logger = logging.getLogger("prodilink.server")
 
@@ -51,7 +53,9 @@ class ProdiServer:
         self.port = port
         self.device: Optional[MudraLink] = None
         self.clients: set = set()
-        self.gesture_config: dict = {}
+        self._config_path = Path(__file__).parent / "gesture_config.json"
+        self.binding_config = BindingConfig.load(self._config_path)
+        self.executor = BindingExecutor(self.binding_config)
         self._html_cache: Optional[bytes] = None
         self._scan_cache: dict = {}  # address -> BLEDevice from last scan
 
@@ -104,6 +108,7 @@ class ProdiServer:
         def on_gesture(gesture):
             name = gesture.name if isinstance(gesture, GestureType) else str(gesture)
             asyncio.create_task(self.broadcast({"type": "gesture", "value": name}))
+            asyncio.create_task(self.executor.execute(gesture))
 
         @d.on_pressure
         def on_pressure(value):
@@ -149,6 +154,7 @@ class ProdiServer:
         @d.on_disconnect
         def on_disconnect():
             self.device = None
+            self.executor.set_device(None)
             asyncio.create_task(self.broadcast({"type": "disconnected"}))
 
     async def _handle_command(self, msg: dict) -> dict:
@@ -182,6 +188,7 @@ class ProdiServer:
                     self.device = await MudraLink.discover()
                 await self.device.connect()
                 self._register_device_callbacks()
+                self.executor.set_device(self.device)
                 await self.device.refresh_status()
                 await asyncio.sleep(0.3)
                 return {"type": "connected", "info": self.device.info_dict()}
@@ -270,23 +277,47 @@ class ProdiServer:
         if cmd == "set_gesture_binding":
             gesture = msg.get("gesture", "")
             action = msg.get("action", {})
-            self.gesture_config.setdefault("bindings", {})[gesture] = action
+            binding = GestureBinding(
+                gesture=gesture,
+                action_type=action.get("action_type", "keystroke"),
+                value=action.get("value", ""),
+            )
+            self.binding_config.bindings[gesture] = binding
+            errors = self.binding_config.validate()
+            if errors:
+                return {"type": "warning", "message": "; ".join(errors),
+                        "action": f"set binding for {gesture}"}
+            self.executor.update_config(self.binding_config)
             return {"type": "ok", "action": f"set binding for {gesture}"}
 
         if cmd == "get_gesture_config":
-            return {"type": "gesture_config", "config": self.gesture_config}
+            return {"type": "gesture_config", "config": self.binding_config.to_dict()}
 
         if cmd == "save_gesture_config":
-            config_path = Path("gesture_config.json")
-            config_path.write_text(json.dumps(self.gesture_config, indent=2))
+            self.binding_config.save(self._config_path)
             return {"type": "ok", "action": "saved gesture config"}
 
         if cmd == "load_gesture_config":
-            config_path = Path("gesture_config.json")
-            if config_path.exists():
-                self.gesture_config = json.loads(config_path.read_text())
-                return {"type": "gesture_config", "config": self.gesture_config}
-            return {"type": "error", "message": "No gesture_config.json found"}
+            self.binding_config = BindingConfig.load(self._config_path)
+            self.executor.update_config(self.binding_config)
+            return {"type": "gesture_config", "config": self.binding_config.to_dict()}
+
+        if cmd == "sync_to_device":
+            if not self.device or not self.device.is_connected:
+                return {"type": "error", "message": "Not connected"}
+            hid_bindings = {
+                name: b for name, b in self.binding_config.bindings.items()
+                if b.action_type == "hid_key"
+            }
+            if not hid_bindings:
+                return {"type": "error", "message": "No HID bindings to sync"}
+            for name, binding in hid_bindings.items():
+                try:
+                    hid_byte = int(binding.value, 16) if binding.value.startswith("0x") else int(binding.value)
+                    await self.device.set_hid_mapping(bytes([hid_byte]))
+                except Exception as e:
+                    return {"type": "error", "message": f"Failed to sync {name}: {e}"}
+            return {"type": "ok", "action": f"synced {len(hid_bindings)} HID binding(s) to device"}
 
         return {"type": "error", "message": f"Unknown command: {cmd}"}
 
