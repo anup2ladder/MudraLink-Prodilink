@@ -114,6 +114,19 @@ class MudraLink:
     def is_connected(self) -> bool:
         return self._conn.is_connected
 
+    def info_dict(self) -> dict:
+        """Return device info as a JSON-serializable dict."""
+        return {
+            "name": self.name,
+            "address": self.address,
+            "battery": self.battery_level,
+            "is_charging": self.is_charging,
+            "firmware_version": self.firmware_version,
+            "serial_number": self.serial_number,
+            "is_connected": self.is_connected,
+            "status": self.status.to_dict(),
+        }
+
     # --- Connection ---
 
     async def connect(self):

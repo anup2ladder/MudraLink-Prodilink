@@ -308,6 +308,21 @@ class TestDirectionalPinch:
         assert received == []
 
 
+class TestInfoDict:
+    def test_info_dict_keys(self):
+        d = _make_device()
+        info = d.info_dict()
+        assert info["name"] == "Mudra Link Test"
+        assert info["address"] == "AA:BB:CC:DD:EE:FF"
+        assert info["battery"] == 0
+        assert info["is_charging"] is False
+        assert info["firmware_version"] == ""
+        assert info["serial_number"] == 0
+        assert info["is_connected"] is False
+        assert "status" in info
+        assert isinstance(info["status"], dict)
+
+
 class TestRawCommandCallback:
     def test_raw_command_fires_before_parse(self):
         d = _make_device()
