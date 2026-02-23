@@ -1,0 +1,298 @@
+"""WebSocket server bridge for Prodilink.
+
+Connects a web browser to a Mudra Link device via WebSocket.
+All device events are broadcast as JSON to connected clients.
+Client commands are dispatched to the MudraLink API.
+"""
+import asyncio
+import json
+import logging
+from pathlib import Path
+from typing import Optional
+
+from websockets import serve
+
+from .device import MudraLink
+from .ble import BleConnection
+from .protocol import GestureType, NavigationDirection, IMUSample
+
+logger = logging.getLogger("prodilink.server")
+
+WEB_DIR = Path(__file__).parent / "web"
+
+
+class ProdiServer:
+    """WebSocket bridge between browser clients and MudraLink device."""
+
+    FEATURE_MAP = {
+        "gestures": ("enable_gestures", "disable_gestures"),
+        "pressure": ("enable_pressure", "disable_pressure"),
+        "navigation": ("enable_navigation", "disable_navigation"),
+        "snc": ("enable_snc", "disable_snc"),
+        "imu_gyro": ("enable_imu_gyro", "disable_imu_gyro"),
+        "imu_acc": ("enable_imu_acc", "disable_imu_acc"),
+        "imu_quaternion": ("enable_imu_quaternion", "disable_imu_quaternion"),
+        "air_touch": ("enable_air_touch", "disable_air_touch"),
+    }
+
+    SET_MAP = {
+        "hand": "set_hand",
+        "band_mode": "set_band_mode",
+        "mapper_mode": "set_mapper_mode",
+        "hid_frequency": "set_hid_frequency",
+    }
+
+    def __init__(self, host: str = "localhost", port: int = 8765):
+        self.host = host
+        self.port = port
+        self.device: Optional[MudraLink] = None
+        self.clients: set = set()
+        self.gesture_config: dict = {}
+
+    def _parse_message(self, raw: str) -> Optional[dict]:
+        """Parse and validate a JSON message from a client."""
+        try:
+            msg = json.loads(raw)
+        except (json.JSONDecodeError, TypeError):
+            return None
+        if not isinstance(msg, dict) or "type" not in msg:
+            return None
+        return msg
+
+    async def broadcast(self, message: dict) -> None:
+        """Send a JSON message to all connected WebSocket clients."""
+        if not self.clients:
+            return
+        data = json.dumps(message)
+        dead = set()
+        for ws in self.clients:
+            try:
+                await ws.send(data)
+            except Exception:
+                dead.add(ws)
+        self.clients -= dead
+
+    def _register_device_callbacks(self) -> None:
+        """Wire all MudraLink callbacks to WebSocket broadcasts."""
+        d = self.device
+
+        @d.on_gesture
+        def on_gesture(gesture):
+            name = gesture.name if isinstance(gesture, GestureType) else str(gesture)
+            asyncio.ensure_future(self.broadcast({"type": "gesture", "value": name}))
+
+        @d.on_pressure
+        def on_pressure(value):
+            asyncio.ensure_future(self.broadcast({"type": "pressure", "value": round(value, 3)}))
+
+        @d.on_button
+        def on_button(state):
+            asyncio.ensure_future(self.broadcast({"type": "button", "value": state}))
+
+        @d.on_nav_delta
+        def on_nav_delta(dx, dy):
+            asyncio.ensure_future(self.broadcast({"type": "nav_delta", "dx": dx, "dy": dy}))
+
+        @d.on_nav_direction
+        def on_nav_direction(direction):
+            name = direction.name if isinstance(direction, NavigationDirection) else str(direction)
+            asyncio.ensure_future(self.broadcast({"type": "nav_direction", "value": name}))
+
+        @d.on_battery_changed
+        def on_battery(level):
+            asyncio.ensure_future(self.broadcast({"type": "battery", "value": level}))
+
+        @d.on_charging_changed
+        def on_charging(state):
+            asyncio.ensure_future(self.broadcast({"type": "charging", "value": state}))
+
+        @d.on_imu
+        def on_imu(sample: IMUSample):
+            asyncio.ensure_future(self.broadcast({
+                "type": "imu",
+                "ax": sample.ax, "ay": sample.ay, "az": sample.az,
+                "gx": sample.gx, "gy": sample.gy, "gz": sample.gz,
+            }))
+
+        @d.on_raw_snc
+        def on_snc(data):
+            asyncio.ensure_future(self.broadcast({"type": "snc", "hex": data.hex()}))
+
+        @d.on_mapper_data
+        def on_mapper(data):
+            asyncio.ensure_future(self.broadcast({"type": "mapper_data", "hex": data.hex()}))
+
+        @d.on_disconnect
+        def on_disconnect():
+            self.device = None
+            asyncio.ensure_future(self.broadcast({"type": "disconnected"}))
+
+    async def _handle_command(self, msg: dict) -> dict:
+        """Process a single client command and return a response."""
+        cmd = msg["type"]
+
+        if cmd == "scan":
+            devices = await BleConnection.discover(timeout=10.0)
+            results = [{"name": d.name or "Unknown", "address": d.address} for d in devices]
+            return {"type": "scan_results", "devices": results}
+
+        if cmd == "connect":
+            if self.device and self.device.is_connected:
+                return {"type": "error", "message": "Already connected"}
+            try:
+                address = msg.get("address")
+                if address:
+                    self.device = MudraLink.from_address(address)
+                else:
+                    self.device = await MudraLink.discover()
+                await self.device.connect()
+                self._register_device_callbacks()
+                await self.device.refresh_status()
+                await asyncio.sleep(0.3)
+                return {"type": "connected", "info": self.device.info_dict()}
+            except Exception as e:
+                self.device = None
+                return {"type": "error", "message": str(e)}
+
+        if cmd == "disconnect":
+            if self.device and self.device.is_connected:
+                await self.device.disconnect()
+            self.device = None
+            return {"type": "disconnected"}
+
+        # All commands below require a connected device
+        if not self.device or not self.device.is_connected:
+            return {"type": "error", "message": "Not connected"}
+
+        if cmd == "enable":
+            feature = msg.get("feature", "")
+            if feature in self.FEATURE_MAP:
+                method_name = self.FEATURE_MAP[feature][0]
+                await getattr(self.device, method_name)()
+                return {"type": "ok", "action": f"enabled {feature}"}
+            return {"type": "error", "message": f"Unknown feature: {feature}"}
+
+        if cmd == "disable":
+            feature = msg.get("feature", "")
+            if feature in self.FEATURE_MAP:
+                method_name = self.FEATURE_MAP[feature][1]
+                await getattr(self.device, method_name)()
+                return {"type": "ok", "action": f"disabled {feature}"}
+            return {"type": "error", "message": f"Unknown feature: {feature}"}
+
+        if cmd == "set":
+            key = msg.get("key", "")
+            value = msg.get("value")
+            if key == "air_mouse_speed" and isinstance(value, list) and len(value) == 2:
+                await self.device.set_air_mouse_speed(value[0], value[1])
+                return {"type": "ok", "action": f"set {key}"}
+            if key in self.SET_MAP:
+                await getattr(self.device, self.SET_MAP[key])(value)
+                return {"type": "ok", "action": f"set {key}"}
+            return {"type": "error", "message": f"Unknown setting: {key}"}
+
+        if cmd == "refresh_status":
+            await self.device.refresh_status()
+            await asyncio.sleep(0.3)
+            return {"type": "status", "data": self.device.info_dict()}
+
+        if cmd == "get":
+            key = msg.get("key", "")
+            if key == "hid_mapper":
+                mode = msg.get("mode", "mouse")
+                try:
+                    data = await self.device.get_hid_mapper(mode)
+                    return {"type": "mapper_data", "hex": data.hex()}
+                except TimeoutError:
+                    return {"type": "error", "message": "Mapper data timeout"}
+
+        if cmd == "set_hid_mapping":
+            hex_data = msg.get("data", "")
+            try:
+                data = bytes.fromhex(hex_data)
+                await self.device.set_hid_mapping(data)
+                return {"type": "ok", "action": "set_hid_mapping"}
+            except ValueError:
+                return {"type": "error", "message": "Invalid hex data"}
+
+        if cmd == "reset_mapper":
+            await self.device.reset_mapper()
+            return {"type": "ok", "action": "reset_mapper"}
+
+        if cmd == "enable_gesture_to_hid":
+            await self.device.enable_gesture_to_hid()
+            return {"type": "ok", "action": "enable_gesture_to_hid"}
+
+        if cmd == "disable_gesture_to_hid":
+            await self.device.disable_gesture_to_hid()
+            return {"type": "ok", "action": "disable_gesture_to_hid"}
+
+        if cmd == "enable_nav_to_hid":
+            await self.device.enable_nav_to_hid()
+            return {"type": "ok", "action": "enable_nav_to_hid"}
+
+        if cmd == "disable_nav_to_hid":
+            await self.device.disable_nav_to_hid()
+            return {"type": "ok", "action": "disable_nav_to_hid"}
+
+        if cmd == "set_gesture_binding":
+            gesture = msg.get("gesture", "")
+            action = msg.get("action", {})
+            self.gesture_config.setdefault("bindings", {})[gesture] = action
+            return {"type": "ok", "action": f"set binding for {gesture}"}
+
+        if cmd == "get_gesture_config":
+            return {"type": "gesture_config", "config": self.gesture_config}
+
+        if cmd == "save_gesture_config":
+            config_path = Path("gesture_config.json")
+            config_path.write_text(json.dumps(self.gesture_config, indent=2))
+            return {"type": "ok", "action": "saved gesture config"}
+
+        if cmd == "load_gesture_config":
+            config_path = Path("gesture_config.json")
+            if config_path.exists():
+                self.gesture_config = json.loads(config_path.read_text())
+                return {"type": "gesture_config", "config": self.gesture_config}
+            return {"type": "error", "message": "No gesture_config.json found"}
+
+        return {"type": "error", "message": f"Unknown command: {cmd}"}
+
+    async def _handle_client(self, websocket) -> None:
+        """Handle a single WebSocket client connection."""
+        self.clients.add(websocket)
+        logger.info("Client connected (%d total)", len(self.clients))
+
+        # Send current state if device is connected
+        if self.device and self.device.is_connected:
+            await websocket.send(json.dumps({
+                "type": "connected", "info": self.device.info_dict(),
+            }))
+        else:
+            await websocket.send(json.dumps({"type": "disconnected"}))
+
+        try:
+            async for raw in websocket:
+                msg = self._parse_message(raw)
+                if msg is None:
+                    await websocket.send(json.dumps({
+                        "type": "error", "message": "Invalid JSON or missing type",
+                    }))
+                    continue
+                try:
+                    response = await self._handle_command(msg)
+                    await websocket.send(json.dumps(response))
+                except Exception as e:
+                    logger.exception("Error handling command: %s", msg.get("type"))
+                    await websocket.send(json.dumps({
+                        "type": "error", "message": str(e),
+                    }))
+        finally:
+            self.clients.discard(websocket)
+            logger.info("Client disconnected (%d remaining)", len(self.clients))
+
+    async def run(self) -> None:
+        """Start the WebSocket server."""
+        logger.info("Starting Prodilink server on ws://%s:%d", self.host, self.port)
+        async with serve(self._handle_client, self.host, self.port):
+            await asyncio.Future()  # Run forever
