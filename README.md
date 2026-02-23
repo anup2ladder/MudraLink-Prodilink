@@ -11,6 +11,7 @@ Open-source Python library for the [Mudra Link](https://www.wearabledevices.co.i
 - **Device configuration** — hand type, band mode, pointer speed, scroll settings
 - **Gesture mapper** — bind gestures to keyboard/mouse actions (Wayland via ydotool)
 - **HID rebind tool** — configure the band's built-in HID mappings for standalone use with any device
+- **Web UI** — browser-based dashboard with live sensors, gesture mapping, and HID configuration
 - **CLI tool** — scan, info, gesture streaming, HID rebinding from the terminal
 - **Bonded device support** — auto-detects paired devices via BlueZ D-Bus (no scanning needed)
 
@@ -151,6 +152,26 @@ prodilink rebind mode keyboard      # switch to keyboard mode
 prodilink rebind dump               # dump mapper data
 ```
 
+## Web UI
+
+A browser-based dashboard for full device control — no terminal needed.
+
+```bash
+prodilink serve                    # start on localhost:8765
+prodilink serve --host 0.0.0.0    # allow network access
+prodilink serve --port 9000       # custom port
+```
+
+Open `http://localhost:8765` in your browser. Features:
+
+- **Dashboard** — live event feed, battery status, feature overview
+- **Device Control** — toggle sensors, configure hand/mode/speed settings
+- **Live Sensors** — real-time pressure gauge, IMU line charts, navigation delta plot
+- **Gesture Mapping** — visual editor to bind gestures to keyboard/mouse actions
+- **HID Mapper** — read/write/reset the band's built-in HID mapper data
+
+The web UI communicates with the device through a WebSocket server that bridges to the BLE connection. Multiple browser tabs can connect simultaneously.
+
 ## CLI
 
 ```bash
@@ -165,6 +186,7 @@ prodilink rebind enable            # enable gesture → HID
 prodilink rebind mode keyboard     # set keyboard mapper
 prodilink rebind dump              # dump mapper data
 prodilink rebind reset             # reset to defaults
+prodilink serve                    # start web UI server
 ```
 
 ## API Reference
@@ -181,6 +203,7 @@ prodilink rebind reset             # reset to defaults
 | `FirmwareCommand` | Enum of all 53 firmware command opcodes |
 | `FirmwareStatus` | Parses device status notifications |
 | `BleConnection` | Low-level BLE connection management |
+| `ProdiServer` | WebSocket server bridge for the web UI |
 
 ### MudraLink Callbacks
 
@@ -196,6 +219,7 @@ prodilink rebind reset             # reset to defaults
 @device.on_raw_snc          # bytes
 @device.on_raw_imu          # bytes
 @device.on_mapper_data      # bytes (122-byte HID mapper blob)
+@device.on_raw_command      # bytes (raw COMMAND notification, before parsing)
 @device.on_disconnect       # no args
 ```
 
