@@ -54,6 +54,7 @@ class BleConnection:
         self.max_reconnect_attempts = max_reconnect_attempts
         self.reconnect_delay = reconnect_delay
         self._reconnecting = False
+        self._loop: asyncio.AbstractEventLoop | None = None
 
     @staticmethod
     async def find_bonded(name_filter: str = "mudra") -> list[BLEDevice]:
@@ -119,8 +120,11 @@ class BleConnection:
         _ensure_dbus()
         self._device = device
         logger.info("Connecting to %s (%s)", device.name, device.address)
+        # Use address string when BLEDevice has no D-Bus details (from_address case).
+        # BleakClient accepts address strings and resolves the D-Bus path internally.
+        target = device if device.details else device.address
         self._client = BleakClient(
-            device,
+            target,
             disconnected_callback=self._handle_disconnect,
         )
         try:
@@ -136,16 +140,28 @@ class BleConnection:
             ) from e
 
         logger.info("BLE connected successfully")
+        self._loop = asyncio.get_running_loop()
 
+        # Subscribe to notifications on each characteristic.
+        # Try AcquireNotify first (bleak v2 default), fall back to StartNotify.
         for char_uuid in NOTIFY_CHARACTERISTICS:
+            callback = lambda sender, data, uuid=char_uuid: self._dispatch(uuid, data)
             try:
-                await self._client.start_notify(
-                    char_uuid,
-                    lambda sender, data, uuid=char_uuid: self._dispatch(uuid, data),
-                )
-                logger.debug("Subscribed to %s", char_uuid)
-            except Exception:
-                logger.debug("Skipped subscription for %s (not available)", char_uuid)
+                await self._client.start_notify(char_uuid, callback)
+                logger.debug("Subscribed to %s (AcquireNotify)", char_uuid[-4:])
+            except Exception as e1:
+                logger.debug("AcquireNotify failed for %s: %s", char_uuid[-4:], e1)
+                try:
+                    await self._client.start_notify(
+                        char_uuid, callback,
+                        bluez={"use_start_notify": True},
+                    )
+                    logger.debug("Subscribed to %s (StartNotify)", char_uuid[-4:])
+                except Exception as e2:
+                    logger.warning(
+                        "Failed to subscribe to %s: %s: %s",
+                        char_uuid[-4:], type(e2).__name__, e2,
+                    )
 
     async def disconnect(self):
         """Disconnect from the device."""
@@ -190,7 +206,10 @@ class BleConnection:
     def _handle_disconnect(self, _client):
         logger.info("Device disconnected")
         if self.max_reconnect_attempts > 0 and self._device and not self._reconnecting:
-            asyncio.ensure_future(self._attempt_reconnect())
+            if self._loop and self._loop.is_running():
+                self._loop.call_soon_threadsafe(
+                    self._loop.create_task, self._attempt_reconnect()
+                )
         elif self._on_disconnect:
             self._on_disconnect()
 

@@ -101,36 +101,36 @@ class ProdiServer:
         @d.on_gesture
         def on_gesture(gesture):
             name = gesture.name if isinstance(gesture, GestureType) else str(gesture)
-            asyncio.ensure_future(self.broadcast({"type": "gesture", "value": name}))
+            asyncio.create_task(self.broadcast({"type": "gesture", "value": name}))
 
         @d.on_pressure
         def on_pressure(value):
-            asyncio.ensure_future(self.broadcast({"type": "pressure", "value": round(value, 3)}))
+            asyncio.create_task(self.broadcast({"type": "pressure", "value": round(value, 3)}))
 
         @d.on_button
         def on_button(state):
-            asyncio.ensure_future(self.broadcast({"type": "button", "value": state}))
+            asyncio.create_task(self.broadcast({"type": "button", "value": state}))
 
         @d.on_nav_delta
         def on_nav_delta(dx, dy):
-            asyncio.ensure_future(self.broadcast({"type": "nav_delta", "dx": dx, "dy": dy}))
+            asyncio.create_task(self.broadcast({"type": "nav_delta", "dx": dx, "dy": dy}))
 
         @d.on_nav_direction
         def on_nav_direction(direction):
             name = direction.name if isinstance(direction, NavigationDirection) else str(direction)
-            asyncio.ensure_future(self.broadcast({"type": "nav_direction", "value": name}))
+            asyncio.create_task(self.broadcast({"type": "nav_direction", "value": name}))
 
         @d.on_battery_changed
         def on_battery(level):
-            asyncio.ensure_future(self.broadcast({"type": "battery", "value": level}))
+            asyncio.create_task(self.broadcast({"type": "battery", "value": level}))
 
         @d.on_charging_changed
         def on_charging(state):
-            asyncio.ensure_future(self.broadcast({"type": "charging", "value": state}))
+            asyncio.create_task(self.broadcast({"type": "charging", "value": state}))
 
         @d.on_imu
         def on_imu(sample: IMUSample):
-            asyncio.ensure_future(self.broadcast({
+            asyncio.create_task(self.broadcast({
                 "type": "imu",
                 "ax": sample.ax, "ay": sample.ay, "az": sample.az,
                 "gx": sample.gx, "gy": sample.gy, "gz": sample.gz,
@@ -138,16 +138,16 @@ class ProdiServer:
 
         @d.on_raw_snc
         def on_snc(data):
-            asyncio.ensure_future(self.broadcast({"type": "snc", "hex": data.hex()}))
+            asyncio.create_task(self.broadcast({"type": "snc", "hex": data.hex()}))
 
         @d.on_mapper_data
         def on_mapper(data):
-            asyncio.ensure_future(self.broadcast({"type": "mapper_data", "hex": data.hex()}))
+            asyncio.create_task(self.broadcast({"type": "mapper_data", "hex": data.hex()}))
 
         @d.on_disconnect
         def on_disconnect():
             self.device = None
-            asyncio.ensure_future(self.broadcast({"type": "disconnected"}))
+            asyncio.create_task(self.broadcast({"type": "disconnected"}))
 
     async def _handle_command(self, msg: dict) -> dict:
         """Process a single client command and return a response."""

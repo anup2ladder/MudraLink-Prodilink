@@ -1,8 +1,10 @@
 """Tests for prodilink.device - MudraLink high-level API."""
+import asyncio
 import struct
 import time
 import pytest
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
+from bleak.backends.device import BLEDevice
 from prodilink.device import MudraLink
 from prodilink.classifier import ClassifierConfig
 from prodilink.protocol import GestureType, NavigationDirection, Characteristic, IMUSample
@@ -337,3 +339,13 @@ class TestRawCommandCallback:
         d.on_raw_command(lambda data: raw_received.append(data))
         d._handle_command(Characteristic.COMMAND, bytearray([0xFF, 0x99]))
         assert raw_received == [bytes([0xFF, 0x99])]
+
+
+class TestMapperLock:
+    @pytest.mark.asyncio
+    async def test_mapper_lock_exists(self):
+        """MudraLink should have a _mapper_lock attribute."""
+        dev = BLEDevice(address="AA:BB:CC:DD:EE:FF", name="test", details=None)
+        ml = MudraLink(dev)
+        assert hasattr(ml, '_mapper_lock')
+        assert isinstance(ml._mapper_lock, asyncio.Lock)

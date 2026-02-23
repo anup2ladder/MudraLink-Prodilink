@@ -59,6 +59,7 @@ class MudraLink:
 
         # Mapper data future (for synchronous get-and-wait)
         self._mapper_data_future: Optional[asyncio.Future] = None
+        self._mapper_lock = asyncio.Lock()
 
         # Callbacks
         self._on_gesture: Optional[Callable] = None
@@ -353,33 +354,23 @@ class MudraLink:
         await self.set_firmware_target("nav_to_hid", False)
 
     async def get_hid_mapper(self, mode: str = "mouse", timeout: float = 3.0) -> bytes:
-        """Read the current HID mapper data from device.
+        """Read the current HID mapper data from device."""
+        async with self._mapper_lock:
+            loop = asyncio.get_running_loop()
+            self._mapper_data_future = loop.create_future()
 
-        Args:
-            mode: 'mouse' or 'keyboard'
-            timeout: seconds to wait for response
+            if mode == "keyboard":
+                await self._write_cmd(CommandBuilder.get_keyboard_hid_mapper())
+            else:
+                await self._write_cmd(CommandBuilder.get_mouse_hid_mapper())
 
-        Returns:
-            122-byte mapper data blob (starts with 0x03 tag)
-
-        Raises:
-            TimeoutError: if device doesn't respond
-        """
-        loop = asyncio.get_event_loop()
-        self._mapper_data_future = loop.create_future()
-
-        if mode == "keyboard":
-            await self._write_cmd(CommandBuilder.get_keyboard_hid_mapper())
-        else:
-            await self._write_cmd(CommandBuilder.get_mouse_hid_mapper())
-
-        try:
-            data = await asyncio.wait_for(self._mapper_data_future, timeout)
-            return data
-        except asyncio.TimeoutError:
-            raise TimeoutError(f"No mapper data response within {timeout}s")
-        finally:
-            self._mapper_data_future = None
+            try:
+                data = await asyncio.wait_for(self._mapper_data_future, timeout)
+                return data
+            except asyncio.TimeoutError:
+                raise TimeoutError(f"No mapper data response within {timeout}s")
+            finally:
+                self._mapper_data_future = None
 
     async def set_hid_mapping(self, data: bytes):
         """Write HID mapping data to the device.
