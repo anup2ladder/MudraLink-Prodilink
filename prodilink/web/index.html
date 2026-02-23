@@ -1127,6 +1127,185 @@ input[type="range"]:disabled {
 #gestureImportInput {
     display: none;
 }
+
+/* ── HID Mapper Tab ── */
+
+.hid-status-section {
+    display: flex;
+    gap: 20px;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+}
+
+.hid-status-card {
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: 10px;
+    padding: 20px;
+    flex: 1;
+    min-width: 200px;
+}
+
+.hid-mode-display {
+    font-size: 28px;
+    font-weight: 700;
+    color: var(--accent);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+}
+
+.hid-mode-display.unknown {
+    color: var(--text-dim);
+}
+
+.hid-indicator-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 0;
+}
+
+.hid-indicator-row:last-child {
+    padding-bottom: 0;
+}
+
+.hid-indicator-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--red);
+    flex-shrink: 0;
+    transition: background 0.3s;
+}
+
+.hid-indicator-dot.on {
+    background: var(--green);
+}
+
+.hid-indicator-label {
+    font-size: 13px;
+    color: var(--text-dim);
+}
+
+.hid-controls-row {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+}
+
+.hid-mapper-section {
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: 10px;
+    padding: 20px;
+    margin-bottom: 20px;
+}
+
+.hid-mapper-section .card-title {
+    margin-bottom: 16px;
+}
+
+.hid-read-row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 16px;
+}
+
+.hid-read-select {
+    padding: 6px 12px;
+    border: 1px solid var(--card-border);
+    border-radius: 6px;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 13px;
+    outline: none;
+    cursor: pointer;
+}
+
+.hid-read-select:focus {
+    border-color: var(--accent);
+}
+
+.hex-viewer {
+    font-family: 'JetBrains Mono', 'Cascadia Code', 'Fira Code', 'Consolas', monospace;
+    font-size: 12px;
+    line-height: 1.7;
+    background: #0a0a12;
+    border: 1px solid var(--card-border);
+    border-radius: 6px;
+    padding: 12px 16px;
+    overflow-x: auto;
+    white-space: pre;
+    color: var(--text-dim);
+    min-height: 120px;
+    tab-size: 8;
+}
+
+.hex-viewer .hex-header {
+    color: var(--accent);
+    font-weight: 600;
+    border-bottom: 1px solid #1e1e2e;
+    padding-bottom: 4px;
+    margin-bottom: 4px;
+}
+
+.hex-viewer .hex-offset {
+    color: var(--blue);
+}
+
+.hex-viewer .hex-byte {
+    color: var(--text);
+}
+
+.hex-viewer .hex-byte.zero {
+    color: var(--text-dim);
+}
+
+.hex-viewer .hex-ascii {
+    color: var(--purple);
+}
+
+.hex-viewer .hex-spacer {
+    color: transparent;
+}
+
+.hex-edit-area {
+    width: 100%;
+    min-height: 200px;
+    font-family: 'JetBrains Mono', 'Cascadia Code', 'Fira Code', 'Consolas', monospace;
+    font-size: 12px;
+    line-height: 1.7;
+    background: #0a0a12;
+    border: 1px solid var(--accent);
+    border-radius: 6px;
+    padding: 12px 16px;
+    color: var(--text);
+    resize: vertical;
+    outline: none;
+}
+
+.hex-edit-area:focus {
+    border-color: var(--accent);
+}
+
+.hex-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 12px;
+    flex-wrap: wrap;
+}
+
+.hid-utility-row {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+#hidBinUpload {
+    display: none;
+}
 </style>
 </head>
 <body>
@@ -1536,13 +1715,77 @@ input[type="range"]:disabled {
     <div class="gesture-list" id="gestureList"></div>
 </div>
 
-<!-- Tab: HID Mapper (placeholder) -->
+<!-- Tab: HID Mapper -->
 <div class="tab-content" id="tab-hid">
-    <div class="placeholder">
-        <svg viewBox="0 0 24 24"><path d="M20 5H4c-1.1 0-1.99.9-1.99 2L2 17c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm-9 3h2v2h-2V8zm0 3h2v2h-2v-2zM8 8h2v2H8V8zm0 3h2v2H8v-2zm-1 2H5v-2h2v2zm0-3H5V8h2v2zm9 7H8v-2h8v2zm0-4h-2v-2h2v2zm0-3h-2V8h2v2zm3 3h-2v-2h2v2zm0-3h-2V8h2v2z"/></svg>
-        <p>HID Mapper</p>
-        <small>Coming soon -- read and write HID mapping tables on the device</small>
+
+    <!-- Status Section -->
+    <div class="hid-status-section">
+        <div class="hid-status-card">
+            <div class="card-title">
+                <svg viewBox="0 0 24 24"><path d="M20 5H4c-1.1 0-1.99.9-1.99 2L2 17c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm-9 3h2v2h-2V8zm0 3h2v2h-2v-2zM8 8h2v2H8V8zm0 3h2v2H8v-2zm-1 2H5v-2h2v2zm0-3H5V8h2v2zm9 7H8v-2h8v2zm0-4h-2v-2h2v2zm0-3h-2V8h2v2zm3 3h-2v-2h2v2zm0-3h-2V8h2v2z"/></svg>
+                Mapper Mode
+            </div>
+            <div class="hid-mode-display unknown" id="hidMapperMode">--</div>
+        </div>
+        <div class="hid-status-card">
+            <div class="card-title">
+                <svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/></svg>
+                HID Status
+            </div>
+            <div class="hid-indicator-row">
+                <div class="hid-indicator-dot" id="hidGestureIndicator"></div>
+                <span class="hid-indicator-label">Gesture-to-HID</span>
+            </div>
+            <div class="hid-indicator-row">
+                <div class="hid-indicator-dot" id="hidNavIndicator"></div>
+                <span class="hid-indicator-label">Nav-to-HID</span>
+            </div>
+        </div>
     </div>
+
+    <!-- Toggle Buttons Row -->
+    <div class="hid-controls-row">
+        <button class="btn" id="hidToggleGesture" onclick="hidToggleGestureHid()">Enable Gesture-to-HID</button>
+        <button class="btn" id="hidToggleNav" onclick="hidToggleNavHid()">Enable Nav-to-HID</button>
+        <button class="btn" id="hidSetMouse" onclick="hidSetMode('mouse')">Set Mouse Mode</button>
+        <button class="btn" id="hidSetKeyboard" onclick="hidSetMode('keyboard')">Set Keyboard Mode</button>
+    </div>
+
+    <!-- Mapper Data Section -->
+    <div class="hid-mapper-section">
+        <div class="card-title">
+            <svg viewBox="0 0 24 24"><path d="M14 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V8l-6-6zm-1 7V3.5L18.5 9H13zm-3 4h6v2h-6v-2zm0 4h6v2h-6v-2z"/></svg>
+            Mapper Data
+        </div>
+
+        <div class="hid-read-row">
+            <select class="hid-read-select" id="hidReadMode">
+                <option value="mouse">Mouse</option>
+                <option value="keyboard">Keyboard</option>
+            </select>
+            <button class="btn" onclick="hidReadMapper()">Read Mapper</button>
+        </div>
+
+        <div class="hex-viewer" id="hidHexViewer">
+            <div class="hex-header">Offset   00 01 02 03 04 05 06 07  08 09 0A 0B 0C 0D 0E 0F   ASCII</div>
+            <div id="hidHexContent"><span style="color: var(--text-dim);">No data loaded. Click "Read Mapper" to fetch mapper data from device.</span></div>
+        </div>
+
+        <div class="hex-actions">
+            <button class="btn" id="hidEditBtn" onclick="hidStartEdit()">Edit</button>
+            <button class="btn btn-accent" id="hidWriteBtn" onclick="hidWriteMapper()" style="display: none;">Write Mapper</button>
+            <button class="btn" id="hidCancelEditBtn" onclick="hidCancelEdit()" style="display: none;">Cancel</button>
+        </div>
+    </div>
+
+    <!-- Utility Buttons -->
+    <div class="hid-utility-row">
+        <button class="btn btn-danger" onclick="hidResetMapper()">Reset to Factory</button>
+        <button class="btn" onclick="hidDownloadBin()">Download .bin</button>
+        <button class="btn" onclick="hidUploadBin()">Upload .bin</button>
+        <input type="file" id="hidBinUpload" accept=".bin" onchange="hidHandleUpload(event)">
+    </div>
+
 </div>
 
 <!-- Scan Modal -->
@@ -1716,6 +1959,7 @@ function handleMessage(msg) {
 
         case "mapper_data":
             addEvent("info", "Mapper data received (" + msg.hex.length / 2 + " bytes)");
+            hidOnMapperData(msg.hex);
             break;
 
         default:
@@ -1765,6 +2009,7 @@ function onDeviceConnected(info) {
         updateStatusToggles(info.status);
         updateStatusChips(info.status);
         updateConfigDisplay(info.status);
+        updateHidStatus(info.status);
     }
 
     // Enable control panel
@@ -1846,6 +2091,7 @@ function updateAllStatus(data) {
         updateStatusToggles(data.status);
         updateStatusChips(data.status);
         updateConfigDisplay(data.status);
+        updateHidStatus(data.status);
     }
 }
 
@@ -3281,6 +3527,311 @@ function gestureSaveBinding(gesture) {
 document.addEventListener("DOMContentLoaded", function() {
     renderGestureList();
 });
+
+/* ────────────────────────────────────────────
+   HID Mapper
+   ──────────────────────────────────────────── */
+
+var hidMapperHex = "";
+var hidGestureToHidEnabled = false;
+var hidNavToHidEnabled = false;
+var hidIsEditing = false;
+
+function updateHidStatus(status) {
+    // Mapper mode display
+    if (status.mapper_mode) {
+        var modeEl = document.getElementById("hidMapperMode");
+        modeEl.textContent = status.mapper_mode.toUpperCase();
+        modeEl.classList.remove("unknown");
+    }
+
+    // Gesture-to-HID indicator
+    if (status.is_gesture_to_hid_enabled !== undefined) {
+        hidGestureToHidEnabled = status.is_gesture_to_hid_enabled;
+        var gestureInd = document.getElementById("hidGestureIndicator");
+        if (hidGestureToHidEnabled) {
+            gestureInd.classList.add("on");
+        } else {
+            gestureInd.classList.remove("on");
+        }
+        document.getElementById("hidToggleGesture").textContent =
+            hidGestureToHidEnabled ? "Disable Gesture-to-HID" : "Enable Gesture-to-HID";
+    }
+
+    // Nav-to-HID indicator
+    if (status.is_nav_to_hid_enabled !== undefined) {
+        hidNavToHidEnabled = status.is_nav_to_hid_enabled;
+        var navInd = document.getElementById("hidNavIndicator");
+        if (hidNavToHidEnabled) {
+            navInd.classList.add("on");
+        } else {
+            navInd.classList.remove("on");
+        }
+        document.getElementById("hidToggleNav").textContent =
+            hidNavToHidEnabled ? "Disable Nav-to-HID" : "Enable Nav-to-HID";
+    }
+}
+
+function hidToggleGestureHid() {
+    if (hidGestureToHidEnabled) {
+        send({ type: "disable_gesture_to_hid" });
+    } else {
+        send({ type: "enable_gesture_to_hid" });
+    }
+}
+
+function hidToggleNavHid() {
+    if (hidNavToHidEnabled) {
+        send({ type: "disable_nav_to_hid" });
+    } else {
+        send({ type: "enable_nav_to_hid" });
+    }
+}
+
+function hidSetMode(mode) {
+    send({ type: "set", key: "mapper_mode", value: mode });
+
+    // Update mode display immediately
+    var modeEl = document.getElementById("hidMapperMode");
+    modeEl.textContent = mode.toUpperCase();
+    modeEl.classList.remove("unknown");
+}
+
+function hidReadMapper() {
+    var mode = document.getElementById("hidReadMode").value;
+    send({ type: "get", key: "hid_mapper", mode: mode });
+    addEvent("info", "Reading " + mode + " mapper data...");
+}
+
+function hidOnMapperData(hex) {
+    hidMapperHex = hex;
+    hidCancelEdit();
+    hidRenderHexViewer(hex);
+    showToast("Mapper data loaded (" + hex.length / 2 + " bytes)", "success");
+}
+
+function hidRenderHexViewer(hex) {
+    var container = document.getElementById("hidHexContent");
+    while (container.firstChild) container.removeChild(container.firstChild);
+
+    if (!hex || hex.length === 0) {
+        container.textContent = "No data loaded. Click \"Read Mapper\" to fetch mapper data from device.";
+        return;
+    }
+
+    var bytes = [];
+    for (var i = 0; i < hex.length; i += 2) {
+        bytes.push(parseInt(hex.substr(i, 2), 16));
+    }
+
+    var bytesPerRow = 16;
+    var totalRows = Math.ceil(bytes.length / bytesPerRow);
+
+    for (var row = 0; row < totalRows; row++) {
+        var offset = row * bytesPerRow;
+        var line = document.createElement("div");
+
+        // Offset column
+        var offsetSpan = document.createElement("span");
+        offsetSpan.className = "hex-offset";
+        var offsetStr = offset.toString(16).toUpperCase();
+        while (offsetStr.length < 5) offsetStr = "0" + offsetStr;
+        offsetSpan.textContent = offsetStr + "    ";
+        line.appendChild(offsetSpan);
+
+        // Hex bytes
+        for (var col = 0; col < bytesPerRow; col++) {
+            var idx = offset + col;
+            if (idx < bytes.length) {
+                var byteSpan = document.createElement("span");
+                byteSpan.className = "hex-byte" + (bytes[idx] === 0 ? " zero" : "");
+                var hexStr = bytes[idx].toString(16).toUpperCase();
+                if (hexStr.length < 2) hexStr = "0" + hexStr;
+                byteSpan.textContent = hexStr;
+                line.appendChild(byteSpan);
+            } else {
+                var emptySpan = document.createElement("span");
+                emptySpan.textContent = "  ";
+                line.appendChild(emptySpan);
+            }
+
+            // Space after each byte, extra space after byte 7 for the gap
+            if (col === 7) {
+                line.appendChild(document.createTextNode("  "));
+            } else {
+                line.appendChild(document.createTextNode(" "));
+            }
+        }
+
+        // ASCII separator
+        line.appendChild(document.createTextNode("  "));
+
+        // ASCII representation
+        var asciiSpan = document.createElement("span");
+        asciiSpan.className = "hex-ascii";
+        var asciiStr = "";
+        for (var col = 0; col < bytesPerRow; col++) {
+            var idx = offset + col;
+            if (idx < bytes.length) {
+                var b = bytes[idx];
+                if (b >= 32 && b <= 126) {
+                    asciiStr += String.fromCharCode(b);
+                } else {
+                    asciiStr += ".";
+                }
+            }
+        }
+        asciiSpan.textContent = asciiStr;
+        line.appendChild(asciiSpan);
+
+        container.appendChild(line);
+    }
+}
+
+function hidStartEdit() {
+    if (!hidMapperHex || hidMapperHex.length === 0) {
+        showToast("No mapper data loaded. Read mapper data first.", "error");
+        return;
+    }
+
+    hidIsEditing = true;
+
+    // Replace the hex viewer with a textarea containing raw hex
+    var viewer = document.getElementById("hidHexViewer");
+    viewer.style.display = "none";
+
+    // Create textarea if it doesn't exist
+    var existing = document.getElementById("hidHexEditArea");
+    if (existing) existing.parentNode.removeChild(existing);
+
+    var textarea = document.createElement("textarea");
+    textarea.id = "hidHexEditArea";
+    textarea.className = "hex-edit-area";
+    textarea.value = hidFormatHexForEdit(hidMapperHex);
+    textarea.placeholder = "Enter hex bytes separated by spaces (e.g., 03 00 01 02 ...)";
+    viewer.parentNode.insertBefore(textarea, viewer.nextSibling);
+
+    // Show write/cancel, hide edit
+    document.getElementById("hidEditBtn").style.display = "none";
+    document.getElementById("hidWriteBtn").style.display = "inline-flex";
+    document.getElementById("hidCancelEditBtn").style.display = "inline-flex";
+}
+
+function hidCancelEdit() {
+    hidIsEditing = false;
+
+    var textarea = document.getElementById("hidHexEditArea");
+    if (textarea) textarea.parentNode.removeChild(textarea);
+
+    document.getElementById("hidHexViewer").style.display = "";
+    document.getElementById("hidEditBtn").style.display = "inline-flex";
+    document.getElementById("hidWriteBtn").style.display = "none";
+    document.getElementById("hidCancelEditBtn").style.display = "none";
+}
+
+function hidFormatHexForEdit(hex) {
+    var parts = [];
+    for (var i = 0; i < hex.length; i += 2) {
+        parts.push(hex.substr(i, 2).toUpperCase());
+    }
+
+    // Format as 16 bytes per line
+    var lines = [];
+    for (var i = 0; i < parts.length; i += 16) {
+        lines.push(parts.slice(i, i + 16).join(" "));
+    }
+    return lines.join("\n");
+}
+
+function hidParseEditedHex() {
+    var textarea = document.getElementById("hidHexEditArea");
+    if (!textarea) return null;
+
+    // Strip everything except hex characters
+    var raw = textarea.value.replace(/[^0-9a-fA-F]/g, "");
+    if (raw.length === 0) {
+        showToast("No hex data entered", "error");
+        return null;
+    }
+    if (raw.length % 2 !== 0) {
+        showToast("Hex string must have even length (got " + raw.length + " characters)", "error");
+        return null;
+    }
+    return raw.toLowerCase();
+}
+
+function hidWriteMapper() {
+    var hex = hidParseEditedHex();
+    if (!hex) return;
+
+    send({ type: "set_hid_mapping", data: hex });
+    hidMapperHex = hex;
+    hidCancelEdit();
+    hidRenderHexViewer(hex);
+    showToast("Mapper data written to device", "success");
+    addEvent("info", "Wrote " + hex.length / 2 + " bytes to HID mapper");
+}
+
+function hidResetMapper() {
+    if (!confirm("Reset HID mapper to factory defaults? This cannot be undone.")) {
+        return;
+    }
+    send({ type: "reset_mapper" });
+    hidMapperHex = "";
+    hidRenderHexViewer("");
+    showToast("HID mapper reset to factory defaults", "success");
+    addEvent("info", "HID mapper reset to factory defaults");
+}
+
+function hidDownloadBin() {
+    if (!hidMapperHex || hidMapperHex.length === 0) {
+        showToast("No mapper data loaded. Read mapper data first.", "error");
+        return;
+    }
+
+    var bytes = new Uint8Array(hidMapperHex.length / 2);
+    for (var i = 0; i < hidMapperHex.length; i += 2) {
+        bytes[i / 2] = parseInt(hidMapperHex.substr(i, 2), 16);
+    }
+
+    var blob = new Blob([bytes], { type: "application/octet-stream" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = "hid_mapper.bin";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+}
+
+function hidUploadBin() {
+    document.getElementById("hidBinUpload").click();
+}
+
+function hidHandleUpload(event) {
+    var file = event.target.files[0];
+    if (!file) return;
+
+    var reader = new FileReader();
+    reader.onload = function(e) {
+        var buffer = new Uint8Array(e.target.result);
+        var hex = "";
+        for (var i = 0; i < buffer.length; i++) {
+            var b = buffer[i].toString(16);
+            if (b.length < 2) b = "0" + b;
+            hex += b;
+        }
+        hidMapperHex = hex;
+        hidRenderHexViewer(hex);
+        showToast("Loaded " + buffer.length + " bytes from " + file.name, "success");
+        addEvent("info", "Loaded " + buffer.length + " bytes from " + file.name);
+    };
+    reader.readAsArrayBuffer(file);
+
+    // Reset so the same file can be re-uploaded
+    event.target.value = "";
+}
 </script>
 </body>
 </html>
