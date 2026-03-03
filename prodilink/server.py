@@ -37,6 +37,7 @@ class ProdiServer:
         "imu_acc": ("enable_imu_acc", "disable_imu_acc"),
         "imu_quaternion": ("enable_imu_quaternion", "disable_imu_quaternion"),
         "air_touch": ("enable_air_touch", "disable_air_touch"),
+        "pinch_pressure": ("enable_pinch_pressure", "disable_pinch_pressure"),
     }
 
     SET_MAP = {
@@ -344,6 +345,14 @@ class ProdiServer:
                 except Exception as e:
                     return {"type": "error", "message": f"Failed to sync {name}: {e}"}
             return {"type": "ok", "action": f"synced {len(hid_bindings)} HID binding(s) to device"}
+
+        if cmd == "recenter_imu":
+            await self.device.recenter_imu()
+            return {"type": "ok", "action": "recenter_imu"}
+
+        if cmd == "reset_air_mouse":
+            await self.device.reset_air_mouse()
+            return {"type": "ok", "action": "reset_air_mouse"}
 
         return {"type": "error", "message": f"Unknown command: {cmd}"}
 
