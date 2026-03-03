@@ -64,6 +64,8 @@ class FirmwareCommand(IntEnum):
     SCROLL_DIRECTION = 49
     GET_SCROLL_DIRECTION = 50
     GET_MAPPER_MODE = 51
+    ENABLE_PINCH_PRESSURE = 52
+    DISABLE_PINCH_PRESSURE = 53
 
 
 # ============================================================================
@@ -104,6 +106,11 @@ COMMAND_BYTES: dict[FirmwareCommand, bytes] = {
     # Pressure (Pinch Force)
     FirmwareCommand.ENABLE_PRESSURE:         bytes([0x06, 0x01, 0x01]),
     FirmwareCommand.DISABLE_PRESSURE:        bytes([0x06, 0x01, 0x00]),
+
+    # Pinch Pressure (0x06 group, sub-type 0x02 — follows SNC=0x00, Pressure=0x01)
+    # TODO: verify exact bytes on device — pattern inferred from SDK opcodes 53/54
+    FirmwareCommand.ENABLE_PINCH_PRESSURE:   bytes([0x06, 0x02, 0x01]),
+    FirmwareCommand.DISABLE_PINCH_PRESSURE:  bytes([0x06, 0x02, 0x00]),
 
     # Navigation (Air Mouse Deltas)
     FirmwareCommand.ENABLE_NAVIGATION:       bytes([0x07, 0x07, 0x01]),
@@ -234,6 +241,15 @@ class CommandBuilder:
     @staticmethod
     def disable_pressure() -> bytes:
         return bytes(_cmd(FirmwareCommand.DISABLE_PRESSURE))
+
+    # --- Pinch Pressure ---
+    @staticmethod
+    def enable_pinch_pressure() -> bytes:
+        return bytes(_cmd(FirmwareCommand.ENABLE_PINCH_PRESSURE))
+
+    @staticmethod
+    def disable_pinch_pressure() -> bytes:
+        return bytes(_cmd(FirmwareCommand.DISABLE_PINCH_PRESSURE))
 
     # --- Navigation ---
     @staticmethod

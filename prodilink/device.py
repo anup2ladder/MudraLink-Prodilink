@@ -74,6 +74,7 @@ class MudraLink:
         self._on_imu: Optional[Callable] = None
         self._on_raw_command: Optional[Callable] = None
         self._on_mapper_data: Optional[Callable] = None
+        self._on_feature_state: Optional[Callable] = None
         self._on_disconnect: Optional[Callable] = None
 
     # --- Discovery ---
@@ -234,6 +235,11 @@ class MudraLink:
         self._on_mapper_data = func
         return func
 
+    def on_feature_state(self, func: Callable) -> Callable:
+        """Register a feature state callback. Receives (group, sub, enabled)."""
+        self._on_feature_state = func
+        return func
+
     def on_disconnect(self, func: Callable) -> Callable:
         """Register a disconnect callback."""
         self._on_disconnect = func
@@ -288,6 +294,20 @@ class MudraLink:
 
     async def disable_air_touch(self):
         await self._write_cmd(CommandBuilder.disable_air_touch())
+
+    async def enable_pinch_pressure(self):
+        await self._write_cmd(CommandBuilder.enable_pinch_pressure())
+
+    async def disable_pinch_pressure(self):
+        await self._write_cmd(CommandBuilder.disable_pinch_pressure())
+
+    async def recenter_imu(self):
+        """Recenter IMU orientation."""
+        await self._write_cmd(CommandBuilder.recenter_imu())
+
+    async def reset_air_mouse(self):
+        """Reset air mouse calibration."""
+        await self._write_cmd(CommandBuilder.reset_air_mouse())
 
     async def enable_directional_pinch(self, config: ClassifierConfig | None = None):
         """Enable directional pinch detection using IMU data.
@@ -415,7 +435,7 @@ class MudraLink:
     def _handle_command(self, _uuid: str, data: bytearray):
         self._fire_callback(self._on_raw_command, bytes(data))
         event_type, payload = parse_command_notification(bytes(data))
-        logger.debug("Command event: %s", event_type)
+        logger.debug("CMD [%s] %s", data.hex(), event_type)
         match event_type:
             case "gesture":
                 gesture = payload
@@ -444,6 +464,17 @@ class MudraLink:
                 self._fire_callback(self._on_mapper_data, bytes(data))
             case "general_status" | "airmouse_status":
                 self.status.update(bytes(data))
+            case "feature_state":
+                logger.info("Feature state: group=0x%02x sub=0x%02x enabled=%s",
+                            payload["group"], payload["sub"], payload["enabled"])
+                if self._on_feature_state:
+                    try:
+                        self._on_feature_state(payload["group"], payload["sub"], payload["enabled"])
+                    except Exception:
+                        logger.exception("Error in feature_state callback")
+            case "firmware_broadcast":
+                logger.debug("Firmware broadcast: group=0x%02x data=%s",
+                             payload["group"], bytes(payload["data"]).hex())
             case "stop_advertising" | "firmware_crash" | "sample_type_changed" | "band_connected" | "fuel_gauge_reset":
                 logger.debug("System event: %s", event_type)
             case _:

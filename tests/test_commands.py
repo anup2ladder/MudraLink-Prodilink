@@ -5,7 +5,7 @@ from prodilink.commands import CommandBuilder, COMMAND_BYTES, FirmwareCommand
 
 class TestCommandTable:
     def test_all_commands_present(self):
-        assert len(COMMAND_BYTES) == 52
+        assert len(COMMAND_BYTES) == 54
 
     def test_all_enum_values_have_bytes(self):
         for cmd in FirmwareCommand:
@@ -161,6 +161,26 @@ class TestDFUCollision:
         """Both map to [0x01] - this test documents the known collision."""
         assert CommandBuilder.enter_dfu() == bytes([0x01])
         assert COMMAND_BYTES[FirmwareCommand.GET_FIRMWARE_VERSION] == bytes([0x01])
+
+
+class TestPinchPressureCommands:
+    def test_enable_pinch_pressure(self):
+        """Pinch pressure is in the 0x06 group (SNC/pressure family)."""
+        cmd = CommandBuilder.enable_pinch_pressure()
+        assert cmd[0] == 0x06  # SNC/pressure group
+        assert cmd[2] == 0x01  # enable flag
+
+    def test_disable_pinch_pressure(self):
+        cmd = CommandBuilder.disable_pinch_pressure()
+        assert cmd[0] == 0x06
+        assert cmd[2] == 0x00  # disable flag
+
+    def test_enable_disable_pair(self):
+        """Enable and disable should differ only in byte[2]."""
+        en = CommandBuilder.enable_pinch_pressure()
+        dis = CommandBuilder.disable_pinch_pressure()
+        assert en[:2] == dis[:2]
+        assert en[2] == 0x01 and dis[2] == 0x00
 
 
 class TestCommandImmutability:
