@@ -5,8 +5,7 @@ Usage:
     prodilink info                    # connect and show device info
     prodilink gestures                # stream gesture events
     prodilink gestures --directional  # with directional pinch detection
-    prodilink mapper                  # run gesture mapper
-    prodilink mapper config.json      # with custom config
+    prodilink airmouse                # virtual air mouse via uinput
     prodilink rebind                  # show HID config
     prodilink rebind enable           # enable gesture → HID
     prodilink rebind disable          # disable gesture → HID
@@ -19,7 +18,6 @@ Usage:
 """
 import argparse
 import asyncio
-import json
 import sys
 from pathlib import Path
 
@@ -46,11 +44,6 @@ def main():
     gest_p = sub.add_parser("gestures", help="Stream gesture events")
     gest_p.add_argument("--directional", action="store_true", help="Enable directional pinch")
     gest_p.add_argument("--address", help="Device address (skip discovery)")
-
-    # mapper
-    map_p = sub.add_parser("mapper", help="Run gesture mapper")
-    map_p.add_argument("config", nargs="?", help="Config file path")
-    map_p.add_argument("--generate-config", action="store_true", help="Print default config")
 
     # airmouse
     am_p = sub.add_parser("airmouse", help="Virtual air mouse via uinput")
@@ -113,8 +106,6 @@ async def _dispatch(args):
             await _cmd_info(args)
         case "gestures":
             await _cmd_gestures(args)
-        case "mapper":
-            await _cmd_mapper(args)
         case "airmouse":
             await _cmd_airmouse(args)
         case "rebind":
@@ -290,42 +281,12 @@ async def _cmd_airmouse(args):
     print("\nDone.")
 
 
-async def _cmd_mapper(args):
-    if args.generate_config:
-        # Import inline to avoid circular issues
-        sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
-        try:
-            from gesture_mapper import DEFAULT_CONFIG
-            print(json.dumps(DEFAULT_CONFIG, indent=2))
-        except ImportError:
-            print('{"error": "gesture_mapper.py not found in tools/"}', file=sys.stderr)
-        return
-
-    # Run the mapper directly
-    tools_dir = Path(__file__).resolve().parent.parent / "tools"
-    mapper_path = tools_dir / "gesture_mapper.py"
-    if not mapper_path.exists():
-        print(f"Error: {mapper_path} not found", file=sys.stderr)
-        sys.exit(1)
-
-    sys.path.insert(0, str(tools_dir))
-    from gesture_mapper import main as mapper_main
-    await mapper_main(config_path=args.config)
-
+# ---------------------------------------------------------------------------
+# rebind subcommands (inlined from tools/rebind_band.py)
+# ---------------------------------------------------------------------------
 
 async def _cmd_rebind(args):
-    tools_dir = Path(__file__).resolve().parent.parent / "tools"
-    rebind_path = tools_dir / "rebind_band.py"
-    if not rebind_path.exists():
-        print(f"Error: {rebind_path} not found", file=sys.stderr)
-        sys.exit(1)
-
-    sys.path.insert(0, str(tools_dir))
-    from rebind_band import (
-        cmd_status, cmd_enable, cmd_disable, cmd_mode,
-        cmd_dump, cmd_load, cmd_reset, cmd_monitor,
-    )
-
+    """Dispatch rebind subcommands."""
     address = getattr(args, "address", None)
     device = await _get_device(address)
     await device.connect()
@@ -334,23 +295,263 @@ async def _cmd_rebind(args):
         subcmd = args.rebind_command or "status"
         match subcmd:
             case "status":
-                await cmd_status(device)
+                await _rebind_status(device)
             case "enable":
-                await cmd_enable(device, args)
+                await _rebind_enable(device, args)
             case "disable":
-                await cmd_disable(device, args)
+                await _rebind_disable(device, args)
             case "mode":
-                await cmd_mode(device, args.mapper_mode)
+                await _rebind_mode(device, args.mapper_mode)
             case "dump":
-                await cmd_dump(device, args)
+                await _rebind_dump(device, args)
             case "load":
-                await cmd_load(device, args)
+                await _rebind_load(device, args)
             case "reset":
-                await cmd_reset(device)
+                await _rebind_reset(device)
             case "monitor":
-                await cmd_monitor(device)
+                await _rebind_monitor(device)
     finally:
         await device.disconnect()
+
+
+async def _rebind_status(device):
+    """Show current HID configuration."""
+    await device.refresh_status()
+    await asyncio.sleep(0.3)
+
+    s = device.status
+    print(f"\n  Device:            {device.name}")
+    print(f"  Address:           {device.address}")
+    print(f"  Firmware:          {device.firmware_version}")
+    print(f"  Battery:           {device.battery_level}%")
+    print()
+    print(f"  Gesture -> HID:   {'ENABLED' if s.is_gesture_to_hid_enabled else 'disabled'}")
+    print(f"  Nav -> HID:       {'ENABLED' if s.is_nav_to_hid_enabled else 'disabled'}")
+    print(f"  Nav -> App:       {'ENABLED' if s.is_nav_to_app_enabled else 'disabled'}")
+    print(f"  Mapper Mode:      {s.mapper_mode}")
+    print(f"  Hand:             {s.hand}")
+    print(f"  Band Mode:        {s.band_mode}")
+    print(f"  Pointer Speed:    {s.pointer_speed}")
+    print(f"  Scroll Speed:     {s.scroll_speed}")
+    print(f"  HID Frequency:    {s.hid_frequency}")
+    print()
+
+    if s.is_gesture_to_hid_enabled:
+        print("  Band is actively sending HID reports for gestures.")
+        print("  It works as a standalone BLE input device.")
+    else:
+        print("  Gesture -> HID is disabled. The band is not sending HID reports.")
+        print("  Run: prodilink rebind enable")
+    print()
+
+
+async def _rebind_enable(device, args):
+    """Enable HID routing."""
+    await device.enable_gesture_to_hid()
+    print("Gesture -> HID: ENABLED")
+
+    if args.nav:
+        await device.enable_nav_to_hid()
+        print("Nav -> HID:     ENABLED")
+
+    # Enable required features
+    await device.enable_snc()
+    await asyncio.sleep(0.1)
+    await device.enable_gestures()
+    print("SNC + Gestures: enabled")
+
+    if args.nav:
+        await device.enable_navigation()
+        print("Navigation: enabled")
+
+    print("\nBand is now sending HID reports. Pair it with any BLE device.")
+
+
+async def _rebind_disable(device, args):
+    """Disable HID routing."""
+    await device.disable_gesture_to_hid()
+    print("Gesture -> HID: disabled")
+
+    if args.nav:
+        await device.disable_nav_to_hid()
+        print("Nav -> HID:     disabled")
+
+
+async def _rebind_mode(device, mode: str):
+    """Switch mapper mode."""
+    await device.set_mapper_mode(mode)
+    print(f"Mapper mode set to: {mode}")
+
+    # Refresh and confirm
+    await asyncio.sleep(0.2)
+    await device.refresh_status()
+    await asyncio.sleep(0.3)
+    print(f"Device reports:     {device.status.mapper_mode}")
+
+
+async def _rebind_dump(device, args):
+    """Dump raw HID mapper data."""
+    mode = args.mapper or "mouse"
+    print(f"Requesting {mode} mapper data...")
+
+    try:
+        data = await device.get_hid_mapper(mode, timeout=5.0)
+    except TimeoutError:
+        print("ERROR: No mapper data response from device.", file=sys.stderr)
+        print("Make sure gesture/SNC are enabled on the device.", file=sys.stderr)
+        return
+
+    if args.output:
+        Path(args.output).write_bytes(data)
+        print(f"Saved {len(data)} bytes to {args.output}")
+    else:
+        print(f"\n{mode.upper()} MAPPER DATA ({len(data)} bytes):")
+        print(f"Tag: 0x{data[0]:02x}")
+        print()
+        print(_hexdump(data))
+
+    # Also try to decode known fields
+    print(f"\nPayload analysis ({len(data) - 1} bytes after tag):")
+    _analyze_mapper(data)
+
+
+async def _rebind_load(device, args):
+    """Load HID mapper data from file."""
+    path = Path(args.file)
+    if not path.exists():
+        print(f"ERROR: {path} not found", file=sys.stderr)
+        return
+
+    data = path.read_bytes()
+    print(f"Read {len(data)} bytes from {path}")
+
+    # If the file contains the full 122-byte blob (with 0x03 tag), strip tag
+    if len(data) == 122 and data[0] == 0x03:
+        payload = data[1:]
+        print("Detected 0x03 tag prefix, stripping (sending payload only)")
+    else:
+        payload = data
+
+    print(f"Writing {len(payload)} bytes of mapper data to device...")
+    await device.set_hid_mapping(payload)
+    print("Done. Mapper data written to device.")
+
+    # Verify by reading back
+    await asyncio.sleep(0.3)
+    print("\nVerifying... reading back mapper data:")
+    try:
+        readback = await device.get_hid_mapper(timeout=5.0)
+        if readback[1:] == payload or readback == data:
+            print("VERIFIED: readback matches written data.")
+        else:
+            print("WARNING: readback differs from written data!")
+            print(_hexdump(readback))
+    except TimeoutError:
+        print("Could not verify (no response).")
+
+
+async def _rebind_reset(device):
+    """Reset mapper to defaults by setting mapper mode to mouse."""
+    await device.set_mapper_mode("mouse")
+    print("Mapper reset (set to mouse mode).")
+
+    await asyncio.sleep(0.3)
+    await device.refresh_status()
+    await asyncio.sleep(0.3)
+    print(f"Mapper mode: {device.status.mapper_mode}")
+
+
+async def _rebind_monitor(device):
+    """Monitor HID-related events in real time."""
+    await device.enable_snc()
+    await asyncio.sleep(0.1)
+    await device.enable_gestures()
+
+    count = 0
+
+    @device.on_gesture
+    def on_gesture(gesture):
+        nonlocal count
+        count += 1
+        name = gesture.name if hasattr(gesture, "name") else str(gesture)
+        hid_active = device.status.is_gesture_to_hid_enabled
+        marker = " -> HID" if hid_active else ""
+        print(f"  [{count:4d}] {name}{marker}")
+
+    @device.on_mapper_data
+    def on_mapper(data):
+        print(f"  [MAPPER] Received {len(data)} bytes: {data[:8].hex()}...")
+
+    print(f"Monitoring {device.name} (Ctrl+C to stop)...")
+    print(f"Gesture -> HID: {'ENABLED' if device.status.is_gesture_to_hid_enabled else 'disabled'}")
+    print()
+
+    try:
+        await device.stream()
+    except asyncio.CancelledError:
+        pass
+
+    print(f"\n{count} gesture(s) received.")
+
+
+# ---------------------------------------------------------------------------
+# Utilities
+# ---------------------------------------------------------------------------
+
+def _hexdump(data: bytes, width: int = 16) -> str:
+    """Return a hex dump of bytes as a string."""
+    lines = []
+    for offset in range(0, len(data), width):
+        chunk = data[offset : offset + width]
+        hex_part = " ".join(f"{b:02x}" for b in chunk)
+        ascii_part = "".join(chr(b) if 32 <= b < 127 else "." for b in chunk)
+        lines.append(f"  {offset:04x}  {hex_part:<{width * 3}}  {ascii_part}")
+    return "\n".join(lines)
+
+
+def _analyze_mapper(data: bytes) -> None:
+    """Best-effort analysis of the 122-byte mapper blob."""
+    if len(data) < 2:
+        print("  (too short to analyze)")
+        return
+
+    tag = data[0]
+    payload = data[1:]
+    print(f"  Tag:           0x{tag:02x}")
+    print(f"  Payload size:  {len(payload)} bytes")
+
+    # Check for all-zeros
+    nonzero = sum(1 for b in payload if b != 0)
+    print(f"  Non-zero bytes: {nonzero} / {len(payload)}")
+
+    if nonzero == 0:
+        print("  (mapper appears empty / all zeros)")
+        return
+
+    # Try to identify structure by looking for repeating patterns
+    # With 20 gesture types, 121 bytes / 20 = ~6 bytes per gesture
+    # Hypothesis: each gesture maps to a 6-byte entry
+    print("\n  Potential per-gesture entries (6 bytes each, 20 gestures):")
+    gesture_names = [
+        "TAP", "DOUBLE_TAP", "TWIST", "DOUBLE_TWIST",
+        "LEFT_PINCH", "RIGHT_PINCH", "UP_PINCH", "DOWN_PINCH",
+        "REV_L_PINCH", "REV_R_PINCH", "REV_U_PINCH", "REV_D_PINCH",
+        "REV_PINCH", "REV_DBL_TAP", "ROLL_LEFT", "ROLL_RIGHT",
+        "PINCH_IN", "PINCH_OUT", "SHORT_TAP", "REV_TAP",
+    ]
+    for i, name in enumerate(gesture_names):
+        start = i * 6
+        if start + 6 <= len(payload):
+            entry = payload[start : start + 6]
+            hex_str = " ".join(f"{b:02x}" for b in entry)
+            if any(b != 0 for b in entry):
+                print(f"    [{i:2d}] {name:14s}  {hex_str}")
+
+    # Check remaining bytes after 120
+    if len(payload) > 120:
+        remaining = payload[120:]
+        hex_str = " ".join(f"{b:02x}" for b in remaining)
+        print(f"\n  Remaining byte(s): {hex_str}")
 
 
 async def _cmd_serve(args):
