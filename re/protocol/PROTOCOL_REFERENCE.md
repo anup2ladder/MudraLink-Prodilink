@@ -233,51 +233,53 @@ A 26+ byte status array. Key indexes:
 |-------|---------|
 | `0x00` | Tap |
 | `0x01` | Double Tap |
-| `0x02` | Twist (index finger flick) |
+| `0x02` | Twist |
 | `0x03` | Double Twist |
+| `0x04` | Left Pinch |
+| `0x05` | Right Pinch |
+| `0x06` | Up Pinch |
+| `0x07` | Down Pinch |
+| `0x08` | Reverse Left Pinch |
+| `0x09` | Reverse Right Pinch |
+| `0x0A` | Reverse Up Pinch |
+| `0x0B` | Reverse Down Pinch |
+| `0x0C` | Reverse Pinch |
+| `0x0D` | Reverse Double Tap |
+| `0x0E` | Pinch Roll Left |
+| `0x0F` | Pinch Roll Right |
+| `0x10` | Pinch In |
+| `0x11` | Pinch Out |
+| `0x12` | Short Tap |
+| `0x13` | Reverse Tap |
 
-Additional gesture types from SDK enum (may require specific firmware):
-
-| Value | Gesture |
-|-------|---------|
-| `0x04` | Triple Twist |
-| `0x05` | Middle Tap |
-| `0x06` | Middle Double Tap |
-| `0x07` | Middle Twist |
-| `0x08` | Middle Double Twist |
-| `0x09` | Middle Triple Twist |
-| `0x0a` | Middle Triple Tap |
-| `0x0b` | Pinky Tap |
-| `0x0c` | Pinky Double Tap |
-| `0x0d` | Ring Tap |
-| `0x0e` | Ring Double Tap |
-| `0x0f` | Swipe Down |
-| `0x10` | Swipe Up |
-| `0x11` | Swipe Left |
-| `0x12` | Swipe Right |
-| `0x13` | Pinch |
+> **Note:** The Android SDK (`GestureType.java`) uses different ordinals for these
+> values (based on Java enum declaration order). The values above are from the
+> official Python SDK which matches the actual BLE notification byte values.
 
 ### 5.5 Navigation Direction (byte[1] of notification 0x65)
 
 | Value | Direction |
 |-------|-----------|
-| 0 | Center |
-| 1 | Up |
-| 2 | Down |
-| 3 | Right |
-| 4 | Left |
-| 5 | UpRight |
-| 6 | UpLeft |
-| 7 | DownRight |
-| 8 | DownLeft |
-| 9 | TwistRight |
-| 10 | TwistLeft |
-| 11 | FlexIn |
-| 12 | FlexOut |
-| 13 | TouchDown |
-| 14 | TouchUp |
-| 15 | SwipeDown |
-| 16 | SwipeUp |
+| 0 | None |
+| 1 | Right |
+| 2 | Left |
+| 3 | Up |
+| 4 | Down |
+| 5 | Roll Left |
+| 6 | Roll Right |
+| 7 | Inward |
+| 8 | Outward |
+| 10 | Reverse Right |
+| 20 | Reverse Left |
+| 30 | Reverse Up |
+| 40 | Reverse Down |
+| 50 | Reverse Roll Left |
+| 60 | Reverse Roll Right |
+| 70 | Reverse Inward |
+| 80 | Reverse Outward |
+
+> Values sourced from official Python SDK (`NavigationDirectionGesture` enum).
+> Note: values are not sequential — reverse variants use 10x multiples.
 
 ### 5.6 Navigation Delta Parsing (byte[0] = 0x64)
 
