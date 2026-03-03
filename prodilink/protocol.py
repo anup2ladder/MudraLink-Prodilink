@@ -232,6 +232,16 @@ def parse_command_notification(data: bytes) -> tuple:
     if tag == 0x93 and len(data) >= 2 and data[1] == 0x00:
         return ("fuel_gauge_reset", None)
 
+    # Feature group command echoes — device confirming enable/disable state.
+    # 0x06 = SNC/pressure family, 0x07 = IMU/gesture/nav family.
+    # Sub-type values are small (0x00-0x0f); larger values are different packet types.
+    if tag in (0x06, 0x07) and len(data) >= 3 and data[1] <= 0x0f:
+        return ("feature_state", {"group": tag, "sub": data[1], "enabled": data[2] != 0})
+
+    # Other 0x06/0x07 packets with larger sub-types (firmware state broadcasts)
+    if tag in (0x06, 0x07):
+        return ("firmware_broadcast", {"group": tag, "data": list(data)})
+
     return ("unknown", data)
 
 
