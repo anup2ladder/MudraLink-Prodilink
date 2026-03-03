@@ -2,7 +2,7 @@
 
 No proprietary software, no license, no subscription required.
 """
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 from .ble import BleConnection
 from .classifier import ClassifierConfig, PinchDirectionClassifier

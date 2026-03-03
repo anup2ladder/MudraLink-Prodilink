@@ -4,14 +4,14 @@ build-backend = "hatchling.build"
 
 [project]
 name = "prodilink"
-version = "0.1.0"
+version = "0.2.0"
 description = "Open-source Mudra Link controller - no proprietary software required"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.10"
-keywords = ["mudra", "ble", "bluetooth", "wearable", "gesture"]
+keywords = ["mudra", "ble", "bluetooth", "wearable", "gesture", "hid"]
 classifiers = [
-    "Development Status :: 3 - Alpha",
+    "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
     "License :: OSI Approved :: MIT License",
     "Operating System :: POSIX :: Linux",
@@ -28,9 +28,23 @@ dev = [
     "pytest",
     "pytest-asyncio",
 ]
+airmouse = [
+    "evdev",
+]
 
 [project.scripts]
 prodilink = "prodilink.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/jaytheprodigy16/prodilink"
+Repository = "https://github.com/jaytheprodigy16/prodilink"
+Issues = "https://github.com/jaytheprodigy16/prodilink/issues"
+
+[tool.hatch.build.targets.wheel]
+packages = ["prodilink"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"prodilink/web" = "prodilink/web"
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
