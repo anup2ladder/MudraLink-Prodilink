@@ -1624,6 +1624,12 @@ input[type="range"]:disabled {
 
 <!-- Tab: Live Sensors -->
 <div class="tab-content" id="tab-sensors">
+    <div style="margin-bottom: 16px;">
+        <label style="display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-dim); cursor: pointer;">
+            <input type="checkbox" id="showSensorData" checked style="accent-color: var(--accent);">
+            Show live sensor data (uncheck to reduce rendering load)
+        </label>
+    </div>
     <div class="sensors-grid">
         <!-- Pressure Gauge -->
         <div class="card">
@@ -1807,9 +1813,9 @@ input[type="range"]:disabled {
    WebSocket Client
    ──────────────────────────────────────────── */
 
-var WS_URL = "ws://" + location.host;
 var ws = null;
 var reconnectTimer = null;
+var reconnectDelay = 1000;
 var deviceConnected = false;
 var autoscroll = true;
 var eventCount = 0;
@@ -1818,44 +1824,41 @@ var speedDebounceTimer = null;
 var MAX_EVENTS = 200;
 
 function connectWs() {
+    if (reconnectTimer) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+    }
+
     if (ws && (ws.readyState === WebSocket.CONNECTING || ws.readyState === WebSocket.OPEN)) {
         return;
     }
 
     updateWsStatus("connecting");
-    ws = new WebSocket(WS_URL);
+    var url = "ws://" + location.host;
+    ws = new WebSocket(url);
 
     ws.onopen = function() {
+        reconnectDelay = 1000; // Reset backoff on success
         updateWsStatus("open");
         addEvent("info", "WebSocket connected");
-        if (reconnectTimer) {
-            clearTimeout(reconnectTimer);
-            reconnectTimer = null;
-        }
     };
 
     ws.onclose = function() {
+        ws = null;
         updateWsStatus("closed");
         addEvent("info", "WebSocket disconnected");
-        scheduleReconnect();
+        reconnectTimer = setTimeout(connectWs, reconnectDelay);
+        reconnectDelay = Math.min(reconnectDelay * 2, 30000); // Exponential backoff, max 30s
     };
 
     ws.onerror = function() {
-        updateWsStatus("closed");
+        // onclose will fire after onerror, no need to duplicate logic
     };
 
     ws.onmessage = function(e) {
         var msg = JSON.parse(e.data);
         handleMessage(msg);
     };
-}
-
-function scheduleReconnect() {
-    if (reconnectTimer) return;
-    reconnectTimer = setTimeout(function() {
-        reconnectTimer = null;
-        connectWs();
-    }, 2000);
 }
 
 function send(msg) {
@@ -1900,7 +1903,6 @@ function handleMessage(msg) {
             break;
 
         case "pressure":
-            addEvent("pressure", msg.value);
             pressureTarget = msg.value;
             break;
 
@@ -1909,7 +1911,6 @@ function handleMessage(msg) {
             break;
 
         case "nav_delta":
-            addEvent("nav_delta", "dx=" + msg.dx + " dy=" + msg.dy);
             pushNavPoint(msg.dx, msg.dy);
             break;
 
@@ -1928,17 +1929,21 @@ function handleMessage(msg) {
             break;
 
         case "imu":
-            addEvent("imu", "ax=" + msg.ax + " ay=" + msg.ay + " az=" + msg.az);
+            if (!document.getElementById("showSensorData").checked) break;
             pushImuSample(msg);
             break;
 
         case "snc":
-            addEvent("snc", msg.hex);
+            if (!document.getElementById("showSensorData").checked) break;
             break;
 
         case "status":
             updateAllStatus(msg.data);
             addEvent("info", "Status refreshed");
+            break;
+
+        case "feature_state":
+            updateFeatureToggle(msg.group, msg.sub, msg.enabled);
             break;
 
         case "scan_results":
@@ -1951,6 +1956,12 @@ function handleMessage(msg) {
             break;
 
         case "ok":
+            if (msg.action) addEvent("info", msg.action);
+            break;
+
+        case "warning":
+            showToast(msg.message, "error");
+            if (msg.action) addEvent("warning", msg.action + ": " + msg.message);
             break;
 
         case "gesture_config":
@@ -2014,6 +2025,9 @@ function onDeviceConnected(info) {
 
     // Enable control panel
     document.getElementById("controlPanel").classList.remove("controls-disabled");
+
+    // Load gesture config
+    send({ type: "get_gesture_config" });
 
     addEvent("info", "Connected to " + info.name);
 }
@@ -2189,6 +2203,41 @@ function updateConfigButtons(key, value) {
             buttons[i].classList.remove("active");
         }
     }
+}
+
+/* Map group/sub pairs from feature_state messages to UI feature names */
+var FEATURE_STATE_MAP = {
+    "7_0": "gestures",
+    "7_1": "navigation",
+    "6_0": "snc",
+    "6_1": "pressure"
+};
+
+function updateFeatureToggle(group, sub, enabled) {
+    var key = group + "_" + sub;
+    var featureName = FEATURE_STATE_MAP[key];
+    if (!featureName) {
+        addEvent("info", "Feature state: group=" + group + " sub=" + sub + " enabled=" + enabled);
+        return;
+    }
+
+    // Update the toggle checkbox
+    var toggle = document.getElementById("toggle-" + featureName);
+    if (toggle) {
+        toggle.checked = enabled;
+    }
+
+    // Update the dashboard status chip
+    var chip = document.getElementById("chip-" + featureName);
+    if (chip) {
+        if (enabled) {
+            chip.classList.add("on");
+        } else {
+            chip.classList.remove("on");
+        }
+    }
+
+    addEvent("info", capitalize(featureName) + " " + (enabled ? "enabled" : "disabled") + " (device)");
 }
 
 /* ────────────────────────────────────────────
@@ -2965,9 +3014,13 @@ function sensorRenderLoop(timestamp) {
     lastSensorDraw = timestamp;
 
     drawPressureGauge();
-    drawLineChart("accelCanvas", ["ax", "ay", "az"], imuBuffer);
-    drawLineChart("gyroCanvas", ["gx", "gy", "gz"], imuBuffer);
     drawNavDelta();
+
+    // IMU charts are gated by the sensor data toggle
+    if (document.getElementById("showSensorData").checked) {
+        drawLineChart("accelCanvas", ["ax", "ay", "az"], imuBuffer);
+        drawLineChart("gyroCanvas", ["gx", "gy", "gz"], imuBuffer);
+    }
 }
 
 // Start the render loop on load
@@ -3038,17 +3091,26 @@ var gestureConfig = {};
 var editingGesture = null;
 
 // Editor state for the currently editing gesture
-var editorActionType = "key";
+var editorActionType = "keystroke";
 var editorSelectedKeys = [];
-var editorClickButton = "left";
-var editorTypeText = "";
-var editorExecCmd = "";
+var editorHidValue = "";
+var editorCommandStr = "";
 
 function onGestureConfigReceived(config) {
-    gestureConfig = config || {};
+    gestureConfig = {};
+    var bindings = (config && config.bindings) || {};
+    var names = Object.keys(bindings);
+    for (var i = 0; i < names.length; i++) {
+        var name = names[i];
+        var b = bindings[name];
+        gestureConfig[name] = {
+            action_type: b.action_type || "none",
+            value: b.value || ""
+        };
+    }
     renderGestureList();
     showToast("Gesture config loaded", "success");
-    addEvent("info", "Gesture config loaded");
+    addEvent("info", "Gesture config loaded (" + names.length + " bindings)");
 }
 
 function gestureLoadConfig() {
@@ -3061,7 +3123,20 @@ function gestureSaveConfig() {
 }
 
 function gestureExportJson() {
-    var json = JSON.stringify(gestureConfig, null, 2);
+    var exportData = { bindings: {} };
+    var names = Object.keys(gestureConfig);
+    for (var i = 0; i < names.length; i++) {
+        var name = names[i];
+        var action = gestureConfig[name];
+        if (action && action.action_type !== "none") {
+            exportData.bindings[name] = {
+                gesture: name,
+                action_type: action.action_type,
+                value: action.value
+            };
+        }
+    }
+    var json = JSON.stringify(exportData, null, 2);
     var blob = new Blob([json], { type: "application/json" });
     var url = URL.createObjectURL(blob);
     var a = document.createElement("a");
@@ -3085,10 +3160,16 @@ function gestureHandleImport(event) {
     reader.onload = function(e) {
         try {
             var imported = JSON.parse(e.target.result);
-            var gestures = Object.keys(imported);
+            // Support both {bindings: {...}} and flat {GESTURE: {...}} formats
+            var bindings = imported.bindings || imported;
+            var gestures = Object.keys(bindings);
             for (var i = 0; i < gestures.length; i++) {
                 var gesture = gestures[i];
-                var action = imported[gesture];
+                var b = bindings[gesture];
+                var action = {
+                    action_type: b.action_type || "keystroke",
+                    value: b.value || ""
+                };
                 gestureConfig[gesture] = action;
                 send({
                     type: "set_gesture_binding",
@@ -3109,25 +3190,20 @@ function gestureHandleImport(event) {
 }
 
 function formatActionDescription(action) {
-    if (!action) return "Unbound";
+    if (!action || !action.action_type || action.action_type === "none") return "Unbound";
 
-    if (action.action === "key") {
-        var keys = action.keys || [];
-        if (keys.length === 0) return "Key: (none)";
-        return "Key: " + keys.join(" + ");
+    if (action.action_type === "keystroke") {
+        var keys = action.value || "";
+        if (!keys) return "Keystroke: (none)";
+        return "Keystroke: " + keys.split(" ").join(" + ");
     }
-    if (action.action === "click") {
-        return "Click: " + (action.button || "left");
+    if (action.action_type === "hid_key") {
+        return "HID Key: " + (action.value || "0x00");
     }
-    if (action.action === "type") {
-        var text = action.text || "";
-        if (text.length > 30) text = text.substring(0, 30) + "...";
-        return "Type: \"" + text + "\"";
-    }
-    if (action.action === "exec") {
-        var cmd = action.command || "";
+    if (action.action_type === "command") {
+        var cmd = action.value || "";
         if (cmd.length > 30) cmd = cmd.substring(0, 30) + "...";
-        return "Exec: " + cmd;
+        return "Command: " + cmd;
     }
     return "Unknown";
 }
@@ -3203,34 +3279,17 @@ function gestureStartEdit(gesture) {
 
     // Load current action into editor state
     var action = gestureConfig[gesture];
-    if (action) {
-        editorActionType = action.action || "key";
-        if (editorActionType === "key") {
-            editorSelectedKeys = (action.keys || []).slice();
-        } else {
-            editorSelectedKeys = [];
-        }
-        if (editorActionType === "click") {
-            editorClickButton = action.button || "left";
-        } else {
-            editorClickButton = "left";
-        }
-        if (editorActionType === "type") {
-            editorTypeText = action.text || "";
-        } else {
-            editorTypeText = "";
-        }
-        if (editorActionType === "exec") {
-            editorExecCmd = action.command || "";
-        } else {
-            editorExecCmd = "";
-        }
+    if (action && action.action_type && action.action_type !== "none") {
+        editorActionType = action.action_type;
+        editorSelectedKeys = (editorActionType === "keystroke" && action.value)
+            ? action.value.split(" ") : [];
+        editorHidValue = (editorActionType === "hid_key") ? (action.value || "") : "";
+        editorCommandStr = (editorActionType === "command") ? (action.value || "") : "";
     } else {
-        editorActionType = "key";
+        editorActionType = "keystroke";
         editorSelectedKeys = [];
-        editorClickButton = "left";
-        editorTypeText = "";
-        editorExecCmd = "";
+        editorHidValue = "";
+        editorCommandStr = "";
     }
 
     renderGestureList();
@@ -3266,10 +3325,9 @@ function buildEditorPanel(gesture) {
     var typeSelect = document.createElement("select");
     typeSelect.className = "editor-select";
     var types = [
-        { value: "key", label: "Key Press" },
-        { value: "click", label: "Mouse Click" },
-        { value: "type", label: "Type Text" },
-        { value: "exec", label: "Execute Command" }
+        { value: "keystroke", label: "Keystroke (ydotool)" },
+        { value: "hid_key", label: "HID Key (on-device)" },
+        { value: "command", label: "Shell Command" }
     ];
     for (var i = 0; i < types.length; i++) {
         var opt = document.createElement("option");
@@ -3286,14 +3344,12 @@ function buildEditorPanel(gesture) {
     panel.appendChild(typeField);
 
     // Action-specific content
-    if (editorActionType === "key") {
+    if (editorActionType === "keystroke") {
         panel.appendChild(buildKeyPicker());
-    } else if (editorActionType === "click") {
-        panel.appendChild(buildClickPicker());
-    } else if (editorActionType === "type") {
-        panel.appendChild(buildTextInput());
-    } else if (editorActionType === "exec") {
-        panel.appendChild(buildExecInput());
+    } else if (editorActionType === "hid_key") {
+        panel.appendChild(buildHidKeyInput());
+    } else if (editorActionType === "command") {
+        panel.appendChild(buildCommandInput());
     }
 
     // Save / Cancel buttons
@@ -3412,75 +3468,49 @@ function gestureRemoveKey(key) {
     renderGestureList();
 }
 
-function buildClickPicker() {
+function buildHidKeyInput() {
     var container = document.createElement("div");
     container.className = "editor-field";
 
     var label = document.createElement("div");
     label.className = "editor-label";
-    label.textContent = "Mouse Button";
-    container.appendChild(label);
-
-    var options = document.createElement("div");
-    options.className = "click-options";
-
-    var buttons = ["left", "right", "middle"];
-    for (var i = 0; i < buttons.length; i++) {
-        var btn = document.createElement("button");
-        btn.className = "click-opt";
-        if (buttons[i] === editorClickButton) {
-            btn.classList.add("selected");
-        }
-        btn.textContent = capitalize(buttons[i]);
-        btn.setAttribute("data-button", buttons[i]);
-        btn.onclick = function() {
-            editorClickButton = this.getAttribute("data-button");
-            renderGestureList();
-        };
-        options.appendChild(btn);
-    }
-
-    container.appendChild(options);
-    return container;
-}
-
-function buildTextInput() {
-    var container = document.createElement("div");
-    container.className = "editor-field";
-
-    var label = document.createElement("div");
-    label.className = "editor-label";
-    label.textContent = "Text to Type";
+    label.textContent = "HID Key Code (hex)";
     container.appendChild(label);
 
     var input = document.createElement("input");
     input.type = "text";
     input.className = "editor-input";
-    input.placeholder = "Enter text to type when gesture is detected";
-    input.value = editorTypeText;
+    input.placeholder = "e.g. 0x04 (a), 0x28 (enter), 0x2C (space)";
+    input.value = editorHidValue;
     input.oninput = function() {
-        editorTypeText = this.value;
+        editorHidValue = this.value;
     };
     container.appendChild(input);
+
+    var hint = document.createElement("div");
+    hint.style.cssText = "color: var(--text-muted); font-size: 0.8em; margin-top: 4px;";
+    hint.textContent = "Written directly to device firmware. Requires Gesture-to-HID enabled in the HID Mapper tab.";
+    container.appendChild(hint);
+
     return container;
 }
 
-function buildExecInput() {
+function buildCommandInput() {
     var container = document.createElement("div");
     container.className = "editor-field";
 
     var label = document.createElement("div");
     label.className = "editor-label";
-    label.textContent = "Command to Execute";
+    label.textContent = "Shell Command";
     container.appendChild(label);
 
     var input = document.createElement("input");
     input.type = "text";
     input.className = "editor-input";
-    input.placeholder = "e.g. xdotool key super";
-    input.value = editorExecCmd;
+    input.placeholder = "e.g. notify-send 'Gesture detected'";
+    input.value = editorCommandStr;
     input.oninput = function() {
-        editorExecCmd = this.value;
+        editorCommandStr = this.value;
     };
     container.appendChild(input);
     return container;
@@ -3489,26 +3519,24 @@ function buildExecInput() {
 function gestureSaveBinding(gesture) {
     var action = null;
 
-    if (editorActionType === "key") {
+    if (editorActionType === "keystroke") {
         if (editorSelectedKeys.length === 0) {
             showToast("Select at least one key", "error");
             return;
         }
-        action = { action: "key", keys: editorSelectedKeys.slice() };
-    } else if (editorActionType === "click") {
-        action = { action: "click", button: editorClickButton };
-    } else if (editorActionType === "type") {
-        if (!editorTypeText) {
-            showToast("Enter text to type", "error");
+        action = { action_type: "keystroke", value: editorSelectedKeys.join(" ") };
+    } else if (editorActionType === "hid_key") {
+        if (!editorHidValue) {
+            showToast("Enter an HID key code", "error");
             return;
         }
-        action = { action: "type", text: editorTypeText };
-    } else if (editorActionType === "exec") {
-        if (!editorExecCmd) {
+        action = { action_type: "hid_key", value: editorHidValue };
+    } else if (editorActionType === "command") {
+        if (!editorCommandStr) {
             showToast("Enter a command to execute", "error");
             return;
         }
-        action = { action: "exec", command: editorExecCmd };
+        action = { action_type: "command", value: editorCommandStr };
     }
 
     gestureConfig[gesture] = action;
