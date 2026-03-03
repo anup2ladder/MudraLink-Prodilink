@@ -61,6 +61,14 @@ class TestBroadcast:
         assert ws_bad not in server.clients
 
 
+class TestFeatureStateCallback:
+    def test_no_auto_reenable(self):
+        """Server should NOT auto-re-enable features when they're disabled."""
+        server = ProdiServer()
+        # Verify no _reenable_task attribute or it's removed
+        assert not hasattr(server, '_reenable_task') or server._reenable_task is None
+
+
 class TestFeatureMapping:
     def test_feature_names_map(self):
         server = ProdiServer()

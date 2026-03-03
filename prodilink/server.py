@@ -103,6 +103,8 @@ class ProdiServer:
     def _register_device_callbacks(self) -> None:
         """Wire all MudraLink callbacks to WebSocket broadcasts."""
         d = self.device
+        import time
+        _last_pressure_t = [0.0]  # mutable for closure
 
         @d.on_gesture
         def on_gesture(gesture):
@@ -112,6 +114,10 @@ class ProdiServer:
 
         @d.on_pressure
         def on_pressure(value):
+            now = time.monotonic()
+            if now - _last_pressure_t[0] < 0.1:  # Throttle to ~10Hz
+                return
+            _last_pressure_t[0] = now
             asyncio.create_task(self.broadcast({"type": "pressure", "value": round(value, 3)}))
 
         @d.on_button
@@ -151,6 +157,15 @@ class ProdiServer:
         def on_mapper(data):
             asyncio.create_task(self.broadcast({"type": "mapper_data", "hex": data.hex()}))
 
+        @d.on_feature_state
+        def on_feature_state(group, sub, enabled):
+            asyncio.create_task(self.broadcast({
+                "type": "feature_state",
+                "group": group,
+                "sub": sub,
+                "enabled": enabled,
+            }))
+
         @d.on_disconnect
         def on_disconnect():
             self.device = None
@@ -189,6 +204,13 @@ class ProdiServer:
                 await self.device.connect()
                 self._register_device_callbacks()
                 self.executor.set_device(self.device)
+                await self.device.refresh_status()
+                await asyncio.sleep(0.3)
+                # Auto-enable core features so data flows immediately
+                await self.device.enable_gestures()
+                await self.device.enable_pressure()
+                await self.device.enable_navigation()
+                await asyncio.sleep(0.2)
                 await self.device.refresh_status()
                 await asyncio.sleep(0.3)
                 return {"type": "connected", "info": self.device.info_dict()}
@@ -276,7 +298,11 @@ class ProdiServer:
 
         if cmd == "set_gesture_binding":
             gesture = msg.get("gesture", "")
-            action = msg.get("action", {})
+            action = msg.get("action")
+            if not action:
+                self.binding_config.bindings.pop(gesture, None)
+                self.executor.update_config(self.binding_config)
+                return {"type": "ok", "action": f"removed binding for {gesture}"}
             binding = GestureBinding(
                 gesture=gesture,
                 action_type=action.get("action_type", "keystroke"),
