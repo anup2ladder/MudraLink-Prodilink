@@ -107,6 +107,17 @@ class TestParameterizedCommands:
         cmd = CommandBuilder.set_scroll_speed(3)
         assert cmd == bytes([0x58, 0x03, 0x00])
 
+    def test_set_scroll_direction(self):
+        """Scroll direction template is [0x58, 0x01, DD] — direction goes in byte[2]."""
+        cmd = CommandBuilder.set_scroll_direction(0xFF)
+        assert cmd == bytes([0x58, 0x01, 0xFF])
+        # Byte[1] must stay 0x01 (discriminator from scroll_speed)
+        assert cmd[1] == 0x01
+
+    def test_set_scroll_direction_zero(self):
+        cmd = CommandBuilder.set_scroll_direction(0)
+        assert cmd == bytes([0x58, 0x01, 0x00])
+
     def test_send_keyboard_command(self):
         cmd = CommandBuilder.send_keyboard_command(0x04, 0x02)  # 'a' with shift
         assert cmd == bytes([0x45, 0x04, 0x02])

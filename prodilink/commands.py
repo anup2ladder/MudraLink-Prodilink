@@ -322,7 +322,7 @@ class CommandBuilder:
     @staticmethod
     def set_scroll_direction(direction: int) -> bytes:
         cmd = _cmd(FirmwareCommand.SCROLL_DIRECTION)
-        cmd[1] = direction & 0xFF
+        cmd[2] = direction & 0xFF
         return bytes(cmd)
 
     @staticmethod
