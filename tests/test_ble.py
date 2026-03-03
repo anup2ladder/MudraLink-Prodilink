@@ -121,6 +121,16 @@ class TestFromAddress:
         assert d.name == "My Band"
 
 
+class TestPostConnectDelay:
+    def test_default_delay(self):
+        conn = BleConnection()
+        assert conn.post_connect_delay == 2.0
+
+    def test_custom_delay(self):
+        conn = BleConnection(post_connect_delay=0.5)
+        assert conn.post_connect_delay == 0.5
+
+
 class TestReconnectConfig:
     def test_default_no_reconnect(self):
         conn = BleConnection()

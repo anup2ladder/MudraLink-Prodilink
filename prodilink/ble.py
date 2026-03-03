@@ -46,13 +46,15 @@ def _ensure_dbus():
 class BleConnection:
     """Manages BLE connection to a Mudra Link device."""
 
-    def __init__(self, max_reconnect_attempts: int = 0, reconnect_delay: float = 2.0):
+    def __init__(self, max_reconnect_attempts: int = 0, reconnect_delay: float = 2.0,
+                 post_connect_delay: float = 2.0):
         self._client: Optional[BleakClient] = None
         self._device: Optional[BLEDevice] = None
         self._handlers: dict[str, NotifyHandler] = {}
         self._on_disconnect: Optional[Callable] = None
         self.max_reconnect_attempts = max_reconnect_attempts
         self.reconnect_delay = reconnect_delay
+        self.post_connect_delay = post_connect_delay
         self._reconnecting = False
         self._loop: asyncio.AbstractEventLoop | None = None
 
@@ -140,6 +142,12 @@ class BleConnection:
             ) from e
 
         logger.info("BLE connected successfully")
+
+        # Allow device time to initialize (SDK uses 10s, we use configurable default 2s)
+        if self.post_connect_delay > 0:
+            logger.debug("Post-connect stabilization delay: %.1fs", self.post_connect_delay)
+            await asyncio.sleep(self.post_connect_delay)
+
         self._loop = asyncio.get_running_loop()
 
         # Subscribe to notifications on each characteristic.

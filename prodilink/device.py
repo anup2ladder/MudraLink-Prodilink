@@ -143,6 +143,8 @@ class MudraLink:
         self._conn.on_notify(Characteristic.IMU, self._handle_imu)
 
         await self._read_device_info()
+        await self.refresh_status()
+        await asyncio.sleep(0.3)  # Allow status responses to arrive
 
     async def disconnect(self):
         """Disconnect from the device."""
@@ -158,8 +160,8 @@ class MudraLink:
             try:
                 data = await self._conn.read(char)
                 setattr(self, attr, parser(data))
-            except Exception:
-                pass
+            except Exception as e:
+                logger.debug("Failed to read %s: %s", attr, e)
 
         for char, side, attr in [
             (Characteristic.SERIAL_RIGHT, "right", "_serial_right"),
@@ -168,8 +170,8 @@ class MudraLink:
             try:
                 data = await self._conn.read(char)
                 setattr(self, attr, parse_serial_part(data, side))
-            except Exception:
-                pass
+            except Exception as e:
+                logger.debug("Failed to read %s: %s", attr, e)
 
         self.serial_number = self._serial_left + self._serial_right
 
