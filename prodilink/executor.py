@@ -112,19 +112,12 @@ class BindingExecutor:
             logger.warning("ydotool error: %s", stderr.decode(errors="ignore"))
 
     async def _write_hid(self, value: str) -> None:
-        """Write an HID keycode to the device firmware."""
-        if not self._device:
-            logger.warning("No device connected, cannot write HID key: %s", value)
-            return
+        """HID key bindings are stored on the device via sync_to_device.
 
-        try:
-            if value.startswith("0x"):
-                hid_byte = int(value, 16)
-            else:
-                hid_byte = int(value)
-            await self._device.set_hid_mapping(bytes([hid_byte]))
-        except (ValueError, TypeError) as exc:
-            logger.warning("Invalid HID key value %s: %s", value, exc)
+        This is a no-op at runtime — the device firmware handles
+        gesture-to-HID mapping after bindings are synced.
+        """
+        logger.debug("HID key binding for value %s — device handles this after sync", value)
 
     async def _run_command(self, command: str) -> None:
         """Run a shell command via sh -c."""

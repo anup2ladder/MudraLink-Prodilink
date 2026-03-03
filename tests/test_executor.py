@@ -50,14 +50,15 @@ class TestBindingExecutor:
         assert args[0] == "ydotool"
 
     @pytest.mark.asyncio
-    async def test_hid_key_calls_device(self):
+    async def test_hid_key_is_noop(self):
+        """HID key bindings are handled by device firmware after sync, not per-gesture."""
         mock_device = AsyncMock()
         executor = self._make_executor(
             {"TAP": {"action_type": "hid_key", "value": "0x04"}},
             device=mock_device,
         )
         await executor.execute(GestureType.TAP)
-        mock_device.set_hid_mapping.assert_called_once()
+        mock_device.set_hid_mapping.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_hid_key_no_device_does_not_raise(self):
@@ -132,11 +133,12 @@ class TestBindingExecutor:
         mock_subprocess.assert_not_called()
 
     @pytest.mark.asyncio
-    async def test_hid_key_decimal_value(self):
+    async def test_hid_key_decimal_value_is_noop(self):
+        """HID key with decimal value is also a no-op (device handles after sync)."""
         mock_device = AsyncMock()
         executor = self._make_executor(
             {"TAP": {"action_type": "hid_key", "value": "4"}},
             device=mock_device,
         )
         await executor.execute(GestureType.TAP)
-        mock_device.set_hid_mapping.assert_called_once_with(bytes([4]))
+        mock_device.set_hid_mapping.assert_not_called()

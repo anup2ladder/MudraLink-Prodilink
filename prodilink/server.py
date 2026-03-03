@@ -338,13 +338,34 @@ class ProdiServer:
             }
             if not hid_bindings:
                 return {"type": "error", "message": "No HID bindings to sync"}
-            for name, binding in hid_bindings.items():
-                try:
+            try:
+                # Read current mapper blob from device
+                raw = await self.device.get_hid_mapper()
+                blob = bytearray(raw)
+
+                # Update per-gesture entries (6 bytes each, gesture index * 6)
+                for gesture_name, binding in hid_bindings.items():
+                    try:
+                        gesture = GestureType[gesture_name]
+                    except KeyError:
+                        continue  # Skip unknown gesture names
                     hid_byte = int(binding.value, 16) if binding.value.startswith("0x") else int(binding.value)
-                    await self.device.set_hid_mapping(bytes([hid_byte]))
-                except Exception as e:
-                    return {"type": "error", "message": f"Failed to sync {name}: {e}"}
-            return {"type": "ok", "action": f"synced {len(hid_bindings)} HID binding(s) to device"}
+                    offset = gesture.value * 6
+                    if offset + 6 <= len(blob):
+                        # Set the HID keycode in the first byte of the 6-byte entry
+                        blob[offset] = hid_byte & 0xFF
+
+                # Write the full modified blob back
+                await self.device.set_hid_mapping(bytes(blob))
+                return {"type": "ok", "action": f"synced {len(hid_bindings)} HID binding(s) to device"}
+            except TimeoutError:
+                return {"type": "error", "message": "Failed to read mapper data from device"}
+            except Exception as e:
+                return {"type": "error", "message": f"Sync failed: {e}"}
+
+        if cmd == "reset_mapper":
+            await self.device.set_mapper_mode("mouse")
+            return {"type": "ok", "action": "reset_mapper"}
 
         if cmd == "recenter_imu":
             await self.device.recenter_imu()

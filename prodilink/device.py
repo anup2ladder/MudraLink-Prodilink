@@ -233,7 +233,7 @@ class MudraLink:
         return func
 
     def on_mapper_data(self, func: Callable) -> Callable:
-        """Register a mapper data callback. Receives raw 122 bytes."""
+        """Register a mapper data callback. Receives full raw 122 bytes (with tag)."""
         self._on_mapper_data = func
         return func
 
@@ -376,7 +376,10 @@ class MudraLink:
         await self.set_firmware_target("nav_to_hid", False)
 
     async def get_hid_mapper(self, mode: str = "mouse", timeout: float = 3.0) -> bytes:
-        """Read the current HID mapper data from device."""
+        """Read the current HID mapper payload from device.
+
+        Returns the 121-byte mapper payload (without the 0x03 tag byte).
+        """
         async with self._mapper_lock:
             loop = asyncio.get_running_loop()
             self._mapper_data_future = loop.create_future()
@@ -398,8 +401,12 @@ class MudraLink:
         """Write HID mapping data to the device.
 
         Args:
-            data: the mapper payload bytes (without 0x92 0x03 prefix)
+            data: the mapper payload bytes (121 bytes, without 0x92 0x03 prefix).
+                  Use get_hid_mapper() to read the current blob, modify it,
+                  then pass it back here.
         """
+        if len(data) != 121:
+            logger.warning("HID mapper payload is %d bytes (expected 121)", len(data))
         await self._write_cmd(CommandBuilder.update_hid_mapping(data))
 
     async def set_hid_frequency(self, freq: int):
@@ -462,7 +469,8 @@ class MudraLink:
                 self._fire_callback(self._on_nav_direction, payload)
             case "mapper_data":
                 if self._mapper_data_future and not self._mapper_data_future.done():
-                    self._mapper_data_future.set_result(bytes(data))
+                    # Return payload only (strip 0x03 tag) for programmatic use
+                    self._mapper_data_future.set_result(bytes(data[1:]))
                 self._fire_callback(self._on_mapper_data, bytes(data))
             case "general_status" | "airmouse_status":
                 self.status.update(bytes(data))

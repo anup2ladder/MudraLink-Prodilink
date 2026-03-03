@@ -405,14 +405,13 @@ async def _rebind_dump(device, args):
         Path(args.output).write_bytes(data)
         print(f"Saved {len(data)} bytes to {args.output}")
     else:
-        print(f"\n{mode.upper()} MAPPER DATA ({len(data)} bytes):")
-        print(f"Tag: 0x{data[0]:02x}")
+        print(f"\n{mode.upper()} MAPPER PAYLOAD ({len(data)} bytes):")
         print()
         print(_hexdump(data))
 
     # Also try to decode known fields
-    print(f"\nPayload analysis ({len(data) - 1} bytes after tag):")
-    _analyze_mapper(data)
+    print(f"\nPayload analysis ({len(data)} bytes):")
+    _analyze_mapper_payload(data)
 
 
 async def _rebind_load(device, args):
@@ -441,7 +440,7 @@ async def _rebind_load(device, args):
     print("\nVerifying... reading back mapper data:")
     try:
         readback = await device.get_hid_mapper(timeout=5.0)
-        if readback[1:] == payload or readback == data:
+        if readback == payload:
             print("VERIFIED: readback matches written data.")
         else:
             print("WARNING: readback differs from written data!")
@@ -509,15 +508,12 @@ def _hexdump(data: bytes, width: int = 16) -> str:
     return "\n".join(lines)
 
 
-def _analyze_mapper(data: bytes) -> None:
-    """Best-effort analysis of the 122-byte mapper blob."""
-    if len(data) < 2:
+def _analyze_mapper_payload(payload: bytes) -> None:
+    """Best-effort analysis of the 121-byte mapper payload (tag already stripped)."""
+    if len(payload) < 1:
         print("  (too short to analyze)")
         return
 
-    tag = data[0]
-    payload = data[1:]
-    print(f"  Tag:           0x{tag:02x}")
     print(f"  Payload size:  {len(payload)} bytes")
 
     # Check for all-zeros
