@@ -326,13 +326,13 @@ class CommandBuilder:
     def set_mapper_mode(mode: int) -> bytes:
         """Set mapper mode. 0=mouse, 1=keyboard."""
         cmd = _cmd(FirmwareCommand.SET_MAPPER_MODE)
-        cmd[1] = mode & 0xFF
+        cmd[2] = mode & 0xFF
         return bytes(cmd)
 
     @staticmethod
     def set_scroll_speed(speed: int) -> bytes:
         cmd = _cmd(FirmwareCommand.SCROLL_SPEED)
-        cmd[1] = speed & 0xFF
+        cmd[2] = speed & 0xFF
         return bytes(cmd)
 
     @staticmethod

@@ -100,12 +100,18 @@ class TestParameterizedCommands:
         assert cmd == bytes([0xa0, 0x01])
 
     def test_set_mapper_mode_keyboard(self):
+        """Mapper mode template is [0x9a, DD, MM] — byte[1] is sub-cmd (0=set, 1=reset), mode in byte[2]."""
         cmd = CommandBuilder.set_mapper_mode(1)
-        assert cmd == bytes([0x9a, 0x01, 0x00])
+        assert cmd == bytes([0x9a, 0x00, 0x01])
+        # Byte[1] must stay 0x00 (set discriminator)
+        assert cmd[1] == 0x00
 
     def test_set_scroll_speed(self):
+        """Scroll speed template is [0x58, 0x00, SS] — speed goes in byte[2]."""
         cmd = CommandBuilder.set_scroll_speed(3)
-        assert cmd == bytes([0x58, 0x03, 0x00])
+        assert cmd == bytes([0x58, 0x00, 0x03])
+        # Byte[1] must stay 0x00 (discriminator from scroll_direction)
+        assert cmd[1] == 0x00
 
     def test_set_scroll_direction(self):
         """Scroll direction template is [0x58, 0x01, DD] — direction goes in byte[2]."""
