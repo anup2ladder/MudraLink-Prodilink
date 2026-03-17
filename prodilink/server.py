@@ -4,6 +4,7 @@ Connects a web browser to a Mudra Link device via WebSocket.
 All device events are broadcast as JSON to connected clients.
 Client commands are dispatched to the MudraLink API.
 """
+from __future__ import annotations
 import asyncio
 import json
 import logging
@@ -165,6 +166,23 @@ class ProdiServer:
                 "group": group,
                 "sub": sub,
                 "enabled": enabled,
+            }))
+
+        @d.on_battery_info
+        def on_battery_info(info):
+            if info is not None:
+                asyncio.create_task(self.broadcast({"type": "battery_info", "data": info.to_dict()}))
+
+        @d.on_air_mouse_calibration
+        def on_air_mouse_calibration():
+            asyncio.create_task(self.broadcast({"type": "air_mouse_calibration_finished"}))
+
+        @d.on_secondary_device
+        def on_secondary_device(event_type, payload):
+            asyncio.create_task(self.broadcast({
+                "type": "secondary_device",
+                "event": event_type,
+                "payload": str(payload) if payload is not None else None,
             }))
 
         @d.on_disconnect
@@ -374,6 +392,25 @@ class ProdiServer:
         if cmd == "reset_air_mouse":
             await self.device.reset_air_mouse()
             return {"type": "ok", "action": "reset_air_mouse"}
+
+        if cmd == "request_battery_info":
+            await self.device.request_battery_info()
+            return {"type": "ok", "action": "request_battery_info"}
+
+        if cmd == "get_secondary_devices":
+            await self.device.get_secondary_devices()
+            return {"type": "ok", "action": "get_secondary_devices"}
+
+        if cmd == "set_sample_type":
+            sample_type = msg.get("value", "16bit")
+            await self.device.set_sample_type(sample_type)
+            return {"type": "ok", "action": f"set_sample_type to {sample_type}"}
+
+        if cmd == "enter_shipping_mode":
+            if not msg.get("confirm"):
+                return {"type": "error", "message": "Shipping mode requires confirm=true"}
+            await self.device.enter_shipping_mode()
+            return {"type": "ok", "action": "enter_shipping_mode"}
 
         return {"type": "error", "message": f"Unknown command: {cmd}"}
 
