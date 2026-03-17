@@ -3,9 +3,12 @@
 All UUIDs, enums, and parsers extracted from the official Mudra SDKs.
 See re/protocol/PROTOCOL_REFERENCE.md for full documentation.
 """
+from __future__ import annotations
+
 from dataclasses import dataclass
 from enum import IntEnum
 import struct
+from typing import Any
 
 
 class Service:
@@ -74,8 +77,79 @@ class NavigationDirection(IntEnum):
     REVERSE_OUTWARD = 80
 
 
+class HandType(IntEnum):
+    LEFT = 0
+    RIGHT = 1
+
+
+class BandMode(IntEnum):
+    MUDRA_BAND = 0
+    MUDRA_LINK = 1
+
+
+class MapperMode(IntEnum):
+    MOUSE = 0
+    KEYBOARD = 1
+
+
+class ScrollDirection(IntEnum):
+    NORMAL = 0x00
+    REVERSE = 0xFF
+
+
+class SampleType(IntEnum):
+    BIT_16 = 0
+    BIT_24 = 1
+
+
+class FirmwareTarget(IntEnum):
+    NAV_TO_APP = 0
+    NAV_TO_HID = 1
+    GESTURE_TO_HID = 2
+
+
+class DeviceMode(IntEnum):
+    IPHONE = 1
+    APPLE_TV = 2
+    MAC = 5
+    CUSTOM = 7
+    IPAD = 8
+    ANDROID = 16
+
+
+class SecondDeviceType(IntEnum):
+    IPHONE = 0
+    MAC = 1
+    APPLE_TV = 2
+    IPAD = 3
+    ANDROID = 10
+
+
+class ConnectionState(IntEnum):
+    CONNECTING = 0
+    FAILED = 1
+    CONNECTED_BY_OS = 2
+    CONNECTED = 3
+    DISCONNECTING = 4
+    DISCONNECTED = 5
+
+
+class AirMouseButton(IntEnum):
+    RELEASE = 0
+    PRESS = 1
+
+
+class MessageType(IntEnum):
+    AIR_MOUSE_CALIBRATION_FINISHED = 3
+    SECONDARY_DEVICE_PAIRED = 6
+    SECONDARY_DEVICE_UNPAIRED = 7
+    SECONDARY_DEVICE_CHANGED = 8
+    SECONDARY_DEVICE_ACTION_FAILED = 9
+    SECONDARY_DEVICE_LIST_INIT = 10
+    BATTERY_INFORMATION = 19
+
+
 class _UnknownDirection:
-    """Wrapper for unrecognized navigation direction bytes."""
     __slots__ = ("value",)
 
     def __init__(self, value: int):
@@ -129,13 +203,97 @@ IMU_SAMPLE_SIZE = 12  # 6 axes * 2 bytes each
 
 @dataclass(slots=True)
 class IMUSample:
-    """A single 6-axis IMU reading (accelerometer + gyroscope)."""
     ax: float
     ay: float
     az: float
     gx: float
     gy: float
     gz: float
+
+
+# Resolution factors from BatteryInformation.java in official Android SDK.
+_VOLTAGE_RES = 7.8125e-5
+_CAPACITY_RES = 0.005
+_CURRENT_RES = 0.0015625
+_CYCLES_RES = 0.01
+_TIME_MULTIPLIER = 5
+_BATTERY_INFO_MIN_LENGTH = 22
+
+
+@dataclass(slots=True)
+class BatteryInformation:
+    """Detailed battery metrics parsed from MESSAGE characteristic (byte[0] == 0x13).
+
+    Resolution factors extracted from Android SDK BatteryInformation.java:
+      voltage: raw * 7.8125e-5 V
+      capacity/full_capacity: raw * 0.005 mAh
+      current: raw * 0.0015625 mA
+      cycles: raw * 0.01
+      time_minutes: raw * 5
+    """
+    soc: int
+    age: int
+    voltage: float
+    capacity: float
+    current: float
+    cycles: float
+    time_minutes: int
+    full_capacity: float
+    pmic_erc_flag: int
+    pmic_int_chg: int
+    pmic_int_glbl0: int
+    pmic_int_glbl1: int
+    pmic_stat_chg_a: int
+    pmic_stat_chg_b: int
+    pmic_stat_glbl: int
+
+    def to_dict(self) -> dict[str, int | float]:
+        return {
+            "soc": self.soc,
+            "age": self.age,
+            "voltage": round(self.voltage, 6),
+            "capacity": round(self.capacity, 3),
+            "current": round(self.current, 4),
+            "cycles": round(self.cycles, 2),
+            "time_minutes": self.time_minutes,
+            "full_capacity": round(self.full_capacity, 3),
+        }
+
+
+def parse_battery_information(data: bytes) -> BatteryInformation | None:
+    """Parse a 22-byte battery information payload from MESSAGE characteristic.
+
+    Byte layout (little-endian shorts at offsets 3-14, unsigned bytes elsewhere):
+      [0] = message type (0x13 = BATTERY_INFORMATION)
+      [1] = SOC, [2] = age
+      [3:5] = voltage (signed16 LE), [5:7] = capacity, [7:9] = current
+      [9:11] = cycles, [11:13] = time, [13:15] = full_capacity
+      [15-21] = PMIC register values (unsigned bytes)
+    """
+    if len(data) < _BATTERY_INFO_MIN_LENGTH:
+        return None
+    soc = data[1]
+    age = data[2]
+    # Voltage, capacity, cycles, time, full_capacity are unsigned;
+    # current is signed (negative = discharging, positive = charging).
+    voltage_raw, capacity_raw = struct.unpack_from("<2H", data, 3)
+    current_raw = struct.unpack_from("<h", data, 7)[0]
+    cycles_raw, time_raw, fullcap_raw = struct.unpack_from("<3H", data, 9)
+    voltage = voltage_raw * _VOLTAGE_RES
+    capacity = capacity_raw * _CAPACITY_RES
+    current = current_raw * _CURRENT_RES
+    cycles = cycles_raw * _CYCLES_RES
+    time_minutes = time_raw * _TIME_MULTIPLIER
+    full_capacity = fullcap_raw * _CAPACITY_RES
+    return BatteryInformation(
+        soc=soc, age=age, voltage=voltage, capacity=capacity,
+        current=current, cycles=cycles, time_minutes=time_minutes,
+        full_capacity=full_capacity,
+        pmic_erc_flag=data[15], pmic_int_chg=data[16],
+        pmic_int_glbl0=data[17], pmic_int_glbl1=data[18],
+        pmic_stat_chg_a=data[19], pmic_stat_chg_b=data[20],
+        pmic_stat_glbl=data[21],
+    )
 
 
 def parse_imu_packet(data: bytes) -> list[IMUSample]:
@@ -173,7 +331,7 @@ def _signed16(low: int, high: int) -> int:
     return value
 
 
-def parse_command_notification(data: bytes) -> tuple:
+def parse_command_notification(data: bytes) -> tuple[str, Any]:
     """Parse a notification from the COMMAND characteristic.
 
     Returns (event_type, payload) tuple.
@@ -232,6 +390,11 @@ def parse_command_notification(data: bytes) -> tuple:
     if tag == 0x93 and len(data) >= 2 and data[1] == 0x00:
         return ("fuel_gauge_reset", None)
 
+    # Battery info command ack — device confirming it received the request.
+    # Actual battery data arrives on the MESSAGE characteristic.
+    if tag == 0x94:
+        return ("battery_info_ack", None)
+
     # Feature group command echoes — device confirming enable/disable state.
     # 0x06 = SNC/pressure family, 0x07 = IMU/gesture/nav family.
     # Sub-type values are small (0x00-0x0f); larger values are different packet types.
@@ -245,23 +408,80 @@ def parse_command_notification(data: bytes) -> tuple:
     return ("unknown", data)
 
 
+def parse_message_notification(data: bytes) -> tuple[str, Any]:
+    """Parse a notification from the MESSAGE characteristic.
+
+    Returns (event_type, payload) tuple. The MESSAGE characteristic carries
+    secondary device events, air mouse calibration, and detailed battery info.
+    Byte layout extracted from BlePeripheral.getMessageReceived() in Android SDK.
+    """
+    if len(data) < 1:
+        return ("unknown_message", data)
+
+    try:
+        msg_type = MessageType(data[0])
+    except ValueError:
+        return ("unknown_message", data)
+
+    if msg_type == MessageType.BATTERY_INFORMATION:
+        info = parse_battery_information(data)
+        return ("battery_information", info)
+
+    if msg_type == MessageType.AIR_MOUSE_CALIBRATION_FINISHED:
+        return ("air_mouse_calibration_finished", None)
+
+    if msg_type == MessageType.SECONDARY_DEVICE_PAIRED:
+        device_id = data[1] if len(data) > 1 else 0
+        try:
+            device_type = SecondDeviceType(device_id)
+        except ValueError:
+            device_type = device_id
+        return ("secondary_device_paired", device_type)
+
+    if msg_type == MessageType.SECONDARY_DEVICE_UNPAIRED:
+        device_id = data[1] if len(data) > 1 else 0
+        try:
+            device_type = SecondDeviceType(device_id)
+        except ValueError:
+            device_type = device_id
+        return ("secondary_device_unpaired", device_type)
+
+    if msg_type == MessageType.SECONDARY_DEVICE_CHANGED:
+        device_id = data[1] if len(data) > 1 else 0
+        try:
+            device_type = SecondDeviceType(device_id)
+        except ValueError:
+            device_type = device_id
+        return ("secondary_device_changed", device_type)
+
+    if msg_type == MessageType.SECONDARY_DEVICE_ACTION_FAILED:
+        device_id = data[1] if len(data) > 1 else 0
+        action_id = data[2] if len(data) > 2 else 0
+        try:
+            device_type = SecondDeviceType(device_id)
+        except ValueError:
+            device_type = device_id
+        return ("secondary_device_action_failed", {"device": device_type, "action": action_id})
+
+    if msg_type == MessageType.SECONDARY_DEVICE_LIST_INIT:
+        return ("secondary_device_list_init", None)
+
+    return ("unknown_message", data)
+
+
 def parse_battery(data: bytes) -> int:
-    """Parse battery level (0-100)."""
     return data[0] if data else 0
 
 
 def parse_charging(data: bytes) -> bool:
-    """Parse charging state."""
     return data[0] == CHARGING_TRUE if data else False
 
 
 def parse_firmware_version(data: bytes) -> str:
-    """Parse firmware version string."""
     return data.decode("utf-8", errors="ignore")
 
 
 def parse_serial_part(data: bytes, side: str) -> int:
-    """Parse a serial number component (right or left)."""
     try:
         hex_str = data.decode("utf-8", errors="ignore")
         value = int(hex_str, 16)
