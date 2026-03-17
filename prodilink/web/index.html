@@ -342,6 +342,7 @@ html, body {
 .event-type.snc { color: var(--text-dim); }
 .event-type.error { color: var(--red); }
 .event-type.info { color: var(--blue); }
+.event-type.secondary_device { color: var(--purple); }
 
 .event-feed-actions {
     display: flex;
@@ -1372,6 +1373,37 @@ input[type="range"]:disabled {
             </div>
         </div>
 
+        <!-- Battery Health -->
+        <div class="card" id="batteryHealthCard">
+            <div class="card-title">
+                <svg viewBox="0 0 24 24"><path d="M15.67 4H14V2h-4v2H8.33C7.6 4 7 4.6 7 5.33v15.33C7 21.4 7.6 22 8.33 22h7.33c.74 0 1.34-.6 1.34-1.33V5.33C17 4.6 16.4 4 15.67 4zM13 18h-2v-2h2v2zm0-4h-2V9h2v5z"/></svg>
+                Battery Health
+            </div>
+            <div class="health-row">
+                <span class="health-label">Voltage</span>
+                <span class="health-value" id="bhVoltage">--</span>
+            </div>
+            <div class="health-row">
+                <span class="health-label">Capacity</span>
+                <span class="health-value" id="bhCapacity">--</span>
+            </div>
+            <div class="health-row">
+                <span class="health-label">Current</span>
+                <span class="health-value" id="bhCurrent">--</span>
+            </div>
+            <div class="health-row">
+                <span class="health-label">Cycles</span>
+                <span class="health-value" id="bhCycles">--</span>
+            </div>
+            <div class="health-row">
+                <span class="health-label">Age</span>
+                <span class="health-value" id="bhAge">--</span>
+            </div>
+            <div style="margin-top: 12px;">
+                <button class="btn" onclick="requestBatteryInfo()">Request Battery Info</button>
+            </div>
+        </div>
+
         <!-- Connection Health -->
         <div class="card">
             <div class="card-title">
@@ -1613,6 +1645,38 @@ input[type="range"]:disabled {
             </div>
         </div>
 
+        <!-- Advanced Controls -->
+        <div class="card">
+            <div class="card-title">
+                <svg viewBox="0 0 24 24"><path d="M22.7 19l-9.1-9.1c.9-2.3.4-5-1.5-6.9-2-2-5-2.4-7.4-1.3L9 6 6 9 1.6 4.7C.4 7.1.9 10.1 2.9 12.1c1.9 1.9 4.6 2.4 6.9 1.5l9.1 9.1c.4.4 1 .4 1.4 0l2.3-2.3c.5-.4.5-1.1.1-1.4z"/></svg>
+                Advanced Controls
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 10px;">
+                <button class="btn" onclick="recenterImu()">Recenter IMU</button>
+                <button class="btn" onclick="resetAirMouse()">Reset Air Mouse</button>
+                <div style="display: flex; align-items: center; gap: 10px;">
+                    <span style="font-size: 13px; color: var(--text-dim);">Sample Type</span>
+                    <select class="editor-select" id="sampleTypeSelect" onchange="setSampleType(this.value)">
+                        <option value="16bit">16-bit</option>
+                        <option value="24bit">24-bit</option>
+                    </select>
+                </div>
+                <button class="btn btn-danger" onclick="enterShippingMode()">Enter Shipping Mode</button>
+            </div>
+        </div>
+
+        <!-- Secondary Devices -->
+        <div class="card">
+            <div class="card-title">
+                <svg viewBox="0 0 24 24"><path d="M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-1 9h-4v4h-2v-4H9V9h4V5h2v4h4v2z"/></svg>
+                Secondary Devices
+            </div>
+            <p style="font-size: 13px; color: var(--text-dim); margin-bottom: 12px;">
+                Query paired secondary devices. Results appear in the event feed.
+            </p>
+            <button class="btn" onclick="getSecondaryDevices()">List Devices</button>
+        </div>
+
         <!-- Actions -->
         <div class="control-actions">
             <button class="btn" id="btnRefreshStatus" onclick="refreshStatus()">
@@ -1712,6 +1776,7 @@ input[type="range"]:disabled {
         <button class="btn" onclick="gestureLoadConfig()">Load Config</button>
         <button class="btn" onclick="gestureSaveConfig()">Save Config</button>
         <span class="toolbar-spacer"></span>
+        <button class="btn btn-accent" onclick="syncToDevice()">Sync to Device</button>
         <button class="btn" onclick="gestureExportJson()">Export JSON</button>
         <button class="btn" onclick="gestureImportJson()">Import JSON</button>
         <input type="file" id="gestureImportInput" accept=".json" onchange="gestureHandleImport(event)">
@@ -1973,6 +2038,20 @@ function handleMessage(msg) {
             hidOnMapperData(msg.hex);
             break;
 
+        case "battery_info":
+            updateBatteryHealth(msg.data);
+            addEvent("battery", "Battery health info received");
+            break;
+
+        case "air_mouse_calibration_finished":
+            showToast("Air mouse calibration finished", "success");
+            addEvent("info", "Air mouse calibration finished");
+            break;
+
+        case "secondary_device":
+            addEvent("secondary_device", msg.data ? JSON.stringify(msg.data) : "device event");
+            break;
+
         default:
             addEvent("info", msg.type);
             break;
@@ -2061,6 +2140,13 @@ function onDeviceDisconnected() {
     setBatteryDisplay("--");
     document.getElementById("batteryBar").style.width = "0%";
     document.getElementById("chargingIndicator").classList.remove("visible");
+
+    // Reset battery health
+    document.getElementById("bhVoltage").textContent = "--";
+    document.getElementById("bhCapacity").textContent = "--";
+    document.getElementById("bhCurrent").textContent = "--";
+    document.getElementById("bhCycles").textContent = "--";
+    document.getElementById("bhAge").textContent = "--";
 
     // Reset status chips
     var chips = document.querySelectorAll(".status-chip");
@@ -2277,6 +2363,36 @@ function updateCharging(isCharging) {
     }
 }
 
+function updateBatteryHealth(data) {
+    if (!data) return;
+
+    if (data.voltage !== undefined) {
+        document.getElementById("bhVoltage").textContent = Number(data.voltage).toFixed(2) + " V";
+    }
+    if (data.capacity !== undefined || data.full_capacity !== undefined) {
+        var cap = data.capacity !== undefined ? Number(data.capacity).toFixed(1) : "--";
+        var full = data.full_capacity !== undefined ? Number(data.full_capacity).toFixed(1) : "--";
+        document.getElementById("bhCapacity").textContent = cap + " / " + full + " mAh";
+    }
+    if (data.current !== undefined) {
+        document.getElementById("bhCurrent").textContent = Number(data.current).toFixed(2) + " mA";
+    }
+    if (data.cycles !== undefined) {
+        document.getElementById("bhCycles").textContent = Number(data.cycles).toFixed(2);
+    }
+    if (data.age !== undefined) {
+        document.getElementById("bhAge").textContent = data.age + "%";
+    }
+    if (data.soc !== undefined) {
+        updateBattery(data.soc);
+    }
+}
+
+function requestBatteryInfo() {
+    send({ type: "request_battery_info" });
+    addEvent("info", "Requesting battery info...");
+}
+
 /* ────────────────────────────────────────────
    Event Feed
    ──────────────────────────────────────────── */
@@ -2389,6 +2505,39 @@ function onSpeedChange() {
 
 function refreshStatus() {
     send({ type: "refresh_status" });
+}
+
+function recenterImu() {
+    send({ type: "recenter_imu" });
+    showToast("IMU recentered", "success");
+}
+
+function resetAirMouse() {
+    send({ type: "reset_air_mouse" });
+    showToast("Air mouse reset", "success");
+}
+
+function setSampleType(value) {
+    send({ type: "set_sample_type", value: value });
+    showToast("Sample type set to " + value, "success");
+}
+
+function enterShippingMode() {
+    if (!confirm("Enter shipping mode? This will power down the device and is intended for long-term storage. Are you sure?")) {
+        return;
+    }
+    send({ type: "enter_shipping_mode", confirm: true });
+    showToast("Entering shipping mode...", "info");
+}
+
+function getSecondaryDevices() {
+    send({ type: "get_secondary_devices" });
+    addEvent("info", "Requesting secondary devices...");
+}
+
+function syncToDevice() {
+    send({ type: "sync_to_device" });
+    showToast("Syncing gestures to device...", "info");
 }
 
 /* ────────────────────────────────────────────
