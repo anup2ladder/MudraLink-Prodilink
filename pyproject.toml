@@ -4,10 +4,11 @@ build-backend = "hatchling.build"
 
 [project]
 name = "prodilink"
-version = "0.2.0"
+version = "0.3.0"
 description = "Open-source Mudra Link controller - no proprietary software required"
 readme = "README.md"
 license = "MIT"
+authors = [{name = "jaytheprodigy16"}]
 requires-python = ">=3.10"
 keywords = ["mudra", "ble", "bluetooth", "wearable", "gesture", "hid"]
 classifiers = [
@@ -17,6 +18,7 @@ classifiers = [
     "Operating System :: POSIX :: Linux",
     "Programming Language :: Python :: 3",
     "Topic :: System :: Hardware",
+    "Topic :: Scientific/Engineering :: Human Machine Interfaces",
 ]
 dependencies = [
     "bleak>=0.21.0",
@@ -31,6 +33,7 @@ dev = [
 airmouse = [
     "evdev",
 ]
+typing = ["pyright"]
 
 [project.scripts]
 prodilink = "prodilink.cli:main"
