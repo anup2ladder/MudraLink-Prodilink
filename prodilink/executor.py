@@ -3,6 +3,8 @@
 Executes gesture bindings at runtime: keystrokes via ydotool,
 HID keys via device firmware, or shell commands.
 """
+from __future__ import annotations
+
 import asyncio
 import logging
 from typing import TYPE_CHECKING

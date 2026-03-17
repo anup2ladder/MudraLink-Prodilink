@@ -3,6 +3,8 @@
 Parses the 26+ byte general status and 18+ byte air mouse status
 arrays returned by GET_GENERAL_STATUS and GET_AIR_MOUSE_STATUS commands.
 """
+from __future__ import annotations
+
 from .protocol import GeneralStatusIndex as GI, AirMouseStatusIndex as AI
 
 

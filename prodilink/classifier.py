@@ -7,8 +7,10 @@ in a window before the pinch event.
 Algorithm: threshold-based on accelerometer (lateral/vertical) and gyroscope
 (roll) averages over a configurable time window.
 """
+from __future__ import annotations
+
 from collections import deque
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 import time
 
 from .protocol import GestureType, IMUSample

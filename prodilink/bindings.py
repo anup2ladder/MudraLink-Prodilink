@@ -3,6 +3,8 @@
 Bindings map GestureType names to actions (keystrokes, HID keys, commands).
 Replaces the ad-hoc gesture_config dict in server.py.
 """
+from __future__ import annotations
+
 import json
 from dataclasses import dataclass, asdict
 from pathlib import Path
