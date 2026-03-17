@@ -1,4 +1,6 @@
 """Low-level BLE connection management for Mudra Link."""
+from __future__ import annotations
+
 import asyncio
 import logging
 import os
@@ -7,7 +9,8 @@ from typing import Callable, Optional
 from bleak import BleakScanner, BleakClient
 from bleak.backends.device import BLEDevice
 
-from .protocol import Characteristic
+from .exceptions import NotConnectedError, ConnectionError as ProdiConnectionError, ConnectionTimeoutError
+from .protocol import Characteristic, ConnectionState
 
 logger = logging.getLogger("prodilink.ble")
 
@@ -46,12 +49,12 @@ def _ensure_dbus():
 class BleConnection:
     """Manages BLE connection to a Mudra Link device."""
 
-    def __init__(self, max_reconnect_attempts: int = 0, reconnect_delay: float = 2.0,
+    def __init__(self, max_reconnect_attempts: int = 3, reconnect_delay: float = 3.0,
                  post_connect_delay: float = 2.0):
         self._client: Optional[BleakClient] = None
         self._device: Optional[BLEDevice] = None
         self._handlers: dict[str, NotifyHandler] = {}
-        self._on_disconnect: Optional[Callable] = None
+        self._on_disconnect: Optional[Callable[[], None]] = None
         self.max_reconnect_attempts = max_reconnect_attempts
         self.reconnect_delay = reconnect_delay
         self.post_connect_delay = post_connect_delay
@@ -134,7 +137,7 @@ class BleConnection:
         except Exception as e:
             logger.error("Connection failed: %s", e)
             self._client = None
-            raise ConnectionError(
+            raise ProdiConnectionError(
                 f"Failed to connect to {device.name or 'device'} "
                 f"({device.address}): {e}\n"
                 f"Make sure the device is powered on and in range. "
@@ -185,20 +188,34 @@ class BleConnection:
         """Register a handler for notifications on a characteristic."""
         self._handlers[char_uuid] = handler
 
-    def set_on_disconnect(self, callback: Callable):
+    def set_on_disconnect(self, callback: Callable[[], None]):
         self._on_disconnect = callback
 
-    async def read(self, char_uuid: str) -> bytes:
+    @property
+    def connection_state(self) -> ConnectionState:
+        if self._reconnecting:
+            return ConnectionState.CONNECTING
+        if self._client and self._client.is_connected:
+            return ConnectionState.CONNECTED
+        return ConnectionState.DISCONNECTED
+
+    async def read(self, char_uuid: str, timeout: float = 10.0) -> bytes:
         """Read a characteristic value."""
         if not self._client:
-            raise RuntimeError("Not connected")
-        return await self._client.read_gatt_char(char_uuid)
+            raise NotConnectedError("Not connected")
+        try:
+            return bytes(await asyncio.wait_for(self._client.read_gatt_char(char_uuid), timeout))
+        except asyncio.TimeoutError:
+            raise ConnectionTimeoutError(f"Read timed out after {timeout}s on {char_uuid[-4:]}")
 
-    async def write(self, char_uuid: str, data: bytes):
+    async def write(self, char_uuid: str, data: bytes, timeout: float = 10.0):
         """Write to a characteristic."""
         if not self._client:
-            raise RuntimeError("Not connected")
-        await self._client.write_gatt_char(char_uuid, data)
+            raise NotConnectedError("Not connected")
+        try:
+            await asyncio.wait_for(self._client.write_gatt_char(char_uuid, data), timeout)
+        except asyncio.TimeoutError:
+            raise ConnectionTimeoutError(f"Write timed out after {timeout}s on {char_uuid[-4:]}")
 
     def _dispatch(self, char_uuid: str, data: bytearray):
         handler = self._handlers.get(char_uuid)
@@ -228,7 +245,8 @@ class BleConnection:
             logger.info("Reconnect attempt %d/%d", attempt, self.max_reconnect_attempts)
             try:
                 await asyncio.sleep(self.reconnect_delay)
-                await self.connect(self._device)
+                if self._device is not None:
+                    await self.connect(self._device)
                 logger.info("Reconnected successfully")
                 self._reconnecting = False
                 return

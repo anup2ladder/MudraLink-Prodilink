@@ -1,8 +1,11 @@
 """Tests for prodilink.ble - BLE connection layer."""
+import asyncio
 import os
+from unittest.mock import AsyncMock, MagicMock, PropertyMock
 import pytest
 from prodilink.ble import BleConnection, NOTIFY_CHARACTERISTICS, READ_CHARACTERISTICS, _ensure_dbus, DBUS_SOCKET
-from prodilink.protocol import Characteristic
+from prodilink.exceptions import NotConnectedError, ConnectionTimeoutError
+from prodilink.protocol import Characteristic, ConnectionState
 
 
 class TestBleConnectionInit:
@@ -18,13 +21,13 @@ class TestBleConnectionInit:
     @pytest.mark.asyncio
     async def test_read_raises_when_not_connected(self):
         conn = BleConnection()
-        with pytest.raises(RuntimeError, match="Not connected"):
+        with pytest.raises(NotConnectedError, match="Not connected"):
             await conn.read(Characteristic.BATTERY)
 
     @pytest.mark.asyncio
     async def test_write_raises_when_not_connected(self):
         conn = BleConnection()
-        with pytest.raises(RuntimeError, match="Not connected"):
+        with pytest.raises(NotConnectedError, match="Not connected"):
             await conn.write(Characteristic.COMMAND, b"\x01")
 
 
@@ -132,14 +135,19 @@ class TestPostConnectDelay:
 
 
 class TestReconnectConfig:
-    def test_default_no_reconnect(self):
+    def test_default_reconnect_enabled(self):
         conn = BleConnection()
-        assert conn.max_reconnect_attempts == 0
+        assert conn.max_reconnect_attempts == 3
+        assert conn.reconnect_delay == 3.0
 
     def test_set_reconnect(self):
-        conn = BleConnection(max_reconnect_attempts=3, reconnect_delay=1.0)
-        assert conn.max_reconnect_attempts == 3
+        conn = BleConnection(max_reconnect_attempts=5, reconnect_delay=1.0)
+        assert conn.max_reconnect_attempts == 5
         assert conn.reconnect_delay == 1.0
+
+    def test_disable_reconnect(self):
+        conn = BleConnection(max_reconnect_attempts=0)
+        assert conn.max_reconnect_attempts == 0
 
 
 class TestDispatchErrorHandling:
@@ -166,3 +174,61 @@ class TestDispatchErrorHandling:
         conn._dispatch("test-uuid", bytearray([0x01]))
         conn._dispatch("test-uuid", bytearray([0x02]))
         assert len(calls) == 2
+
+
+class TestReadWriteTimeout:
+    @pytest.mark.asyncio
+    async def test_read_timeout(self):
+        conn = BleConnection()
+        mock_client = MagicMock()
+
+        async def slow_read(_char_uuid):
+            await asyncio.sleep(10)
+
+        mock_client.read_gatt_char = AsyncMock(side_effect=slow_read)
+        type(mock_client).is_connected = PropertyMock(return_value=True)
+        conn._client = mock_client
+
+        with pytest.raises(ConnectionTimeoutError, match="Read timed out"):
+            await conn.read(Characteristic.BATTERY, timeout=0.01)
+
+    @pytest.mark.asyncio
+    async def test_write_timeout(self):
+        conn = BleConnection()
+        mock_client = MagicMock()
+
+        async def slow_write(_char_uuid, _data):
+            await asyncio.sleep(10)
+
+        mock_client.write_gatt_char = AsyncMock(side_effect=slow_write)
+        type(mock_client).is_connected = PropertyMock(return_value=True)
+        conn._client = mock_client
+
+        with pytest.raises(ConnectionTimeoutError, match="Write timed out"):
+            await conn.write(Characteristic.COMMAND, b"\x01", timeout=0.01)
+
+
+class TestConnectionState:
+    def test_disconnected_by_default(self):
+        conn = BleConnection()
+        assert conn.connection_state == ConnectionState.DISCONNECTED
+
+    def test_connected_state(self):
+        conn = BleConnection()
+        mock_client = MagicMock()
+        type(mock_client).is_connected = PropertyMock(return_value=True)
+        conn._client = mock_client
+        assert conn.connection_state == ConnectionState.CONNECTED
+
+    def test_connecting_state(self):
+        conn = BleConnection()
+        conn._reconnecting = True
+        assert conn.connection_state == ConnectionState.CONNECTING
+
+    def test_reconnecting_takes_priority(self):
+        conn = BleConnection()
+        mock_client = MagicMock()
+        type(mock_client).is_connected = PropertyMock(return_value=True)
+        conn._client = mock_client
+        conn._reconnecting = True
+        assert conn.connection_state == ConnectionState.CONNECTING
