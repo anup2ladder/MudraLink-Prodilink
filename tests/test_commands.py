@@ -136,16 +136,70 @@ class TestQueryCommands:
     def test_get_airmouse_status(self):
         assert CommandBuilder.get_airmouse_status() == bytes([0x75, 0x02])
 
-    def test_get_battery_info(self):
+    def test_request_battery_info(self):
+        assert CommandBuilder.request_battery_info() == bytes([0x94])
+
+    def test_get_battery_info_alias(self):
         assert CommandBuilder.get_battery_info() == bytes([0x94])
+        assert CommandBuilder.get_battery_info() == CommandBuilder.request_battery_info()
 
     def test_get_mapper_mode(self):
         assert CommandBuilder.get_mapper_mode() == bytes([0x9a])
+
+    def test_get_secondary_devices_list(self):
+        assert CommandBuilder.get_secondary_devices_list() == bytes([0x53, 0x00])
+
+    def test_get_scroll_direction(self):
+        assert CommandBuilder.get_scroll_direction() == bytes([0x5a, 0x00])
+
+
+class TestSecondaryDeviceCommands:
+    def test_pair_secondary_device_iphone(self):
+        cmd = CommandBuilder.pair_secondary_device(0)
+        assert cmd == bytes([0x08, 0x00])
+
+    def test_pair_secondary_device_android(self):
+        cmd = CommandBuilder.pair_secondary_device(10)
+        assert cmd == bytes([0x08, 0x0a])
+
+    def test_unpair_secondary_device(self):
+        cmd = CommandBuilder.unpair_secondary_device(1)
+        assert cmd == bytes([0x09, 0x01])
+
+    def test_change_secondary_device(self):
+        cmd = CommandBuilder.change_secondary_device(3)
+        assert cmd == bytes([0x47, 0x03])
+
+
+class TestNewParameterizedCommands:
+    def test_set_sample_type_16bit(self):
+        cmd = CommandBuilder.set_sample_type(0)
+        assert cmd == bytes([0x22, 0x00])
+
+    def test_set_sample_type_24bit(self):
+        cmd = CommandBuilder.set_sample_type(1)
+        assert cmd == bytes([0x22, 0x01])
+
+    def test_set_object_scale(self):
+        cmd = CommandBuilder.set_object_scale(128)
+        assert cmd == bytes([0x20, 0x80])
+
+    def test_set_object_scale_zero(self):
+        cmd = CommandBuilder.set_object_scale(0)
+        assert cmd == bytes([0x20, 0x00])
+
+    def test_set_button_command(self):
+        cmd = CommandBuilder.set_button_command(5)
+        assert cmd == bytes([0x42, 0x05])
 
 
 class TestSystemCommands:
     def test_enter_dfu(self):
         assert CommandBuilder.enter_dfu() == bytes([0x01])
+
+    def test_enter_shipping_mode(self):
+        cmd = CommandBuilder.enter_shipping_mode()
+        assert cmd == bytes([0xff, 0x01])
 
     def test_reset_fuel_gauge(self):
         assert CommandBuilder.reset_fuel_gauge() == bytes([0x93, 0x00])

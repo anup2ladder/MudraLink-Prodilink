@@ -7,6 +7,8 @@ Source: MudraAndroidSDK.aar → jni/arm64-v8a/libMudraAndroid.so
 See re/firmware_commands.py for full extraction details and methodology.
 See re/RE_METHODOLOGY.md for reproducible extraction process.
 """
+from __future__ import annotations
+
 from enum import IntEnum
 
 
@@ -279,12 +281,42 @@ class CommandBuilder:
         return bytes(_cmd(FirmwareCommand.GET_AIR_MOUSE_STATUS))
 
     @staticmethod
-    def get_battery_info() -> bytes:
+    def request_battery_info() -> bytes:
         return bytes(_cmd(FirmwareCommand.BATTERY_INFORMATION))
+
+    # Backward compat alias
+    get_battery_info = request_battery_info
 
     @staticmethod
     def get_mapper_mode() -> bytes:
         return bytes(_cmd(FirmwareCommand.GET_MAPPER_MODE))
+
+    @staticmethod
+    def get_secondary_devices_list() -> bytes:
+        return bytes(_cmd(FirmwareCommand.GET_SECONDARY_DEVICES_LIST))
+
+    @staticmethod
+    def get_scroll_direction() -> bytes:
+        return bytes(_cmd(FirmwareCommand.GET_SCROLL_DIRECTION))
+
+    # --- Secondary Device Management ---
+    @staticmethod
+    def pair_secondary_device(device_id: int) -> bytes:
+        cmd = _cmd(FirmwareCommand.PAIR_SECONDARY_DEVICE)
+        cmd[1] = device_id & 0xFF
+        return bytes(cmd)
+
+    @staticmethod
+    def unpair_secondary_device(device_id: int) -> bytes:
+        cmd = _cmd(FirmwareCommand.UNPAIR_SECONDARY_DEVICE)
+        cmd[1] = device_id & 0xFF
+        return bytes(cmd)
+
+    @staticmethod
+    def change_secondary_device(device_id: int) -> bytes:
+        cmd = _cmd(FirmwareCommand.CHANGE_SECONDARY_DEVICE)
+        cmd[1] = device_id & 0xFF
+        return bytes(cmd)
 
     # --- Configuration ---
     @staticmethod
@@ -292,6 +324,24 @@ class CommandBuilder:
         """Set hand type. 0=left, 1=right."""
         cmd = _cmd(FirmwareCommand.HAND_TYPE)
         cmd[1] = hand & 0xFF
+        return bytes(cmd)
+
+    @staticmethod
+    def set_sample_type(sample_type: int) -> bytes:
+        cmd = _cmd(FirmwareCommand.SET_SAMPLE_TYPE)
+        cmd[1] = sample_type & 0xFF
+        return bytes(cmd)
+
+    @staticmethod
+    def set_object_scale(scale: int) -> bytes:
+        cmd = _cmd(FirmwareCommand.OBJECT_SCALE)
+        cmd[1] = scale & 0xFF
+        return bytes(cmd)
+
+    @staticmethod
+    def set_button_command(button: int) -> bytes:
+        cmd = _cmd(FirmwareCommand.BUTTON_COMMAND)
+        cmd[1] = button & 0xFF
         return bytes(cmd)
 
     @staticmethod
@@ -386,6 +436,16 @@ class CommandBuilder:
             "This command is unverified - use with caution."
         )
         return bytes(_cmd(FirmwareCommand.ENTER_TO_DFU_MODE))
+
+    @staticmethod
+    def enter_shipping_mode() -> bytes:
+        """WARNING: Puts device into shipping mode. May require factory reset to recover."""
+        import logging
+        logging.getLogger("prodilink.commands").warning(
+            "enter_shipping_mode() puts the device into deep sleep shipping mode. "
+            "The device may become unresponsive until factory reset."
+        )
+        return bytes(_cmd(FirmwareCommand.SHIPPING_MODE))
 
     @staticmethod
     def reset_fuel_gauge() -> bytes:
