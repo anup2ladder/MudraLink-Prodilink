@@ -3,11 +3,16 @@ import asyncio
 import struct
 import time
 import pytest
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 from bleak.backends.device import BLEDevice
 from prodilink.device import MudraLink
 from prodilink.classifier import ClassifierConfig
-from prodilink.protocol import GestureType, NavigationDirection, Characteristic, IMUSample
+from prodilink.protocol import (
+    GestureType, NavigationDirection, Characteristic, IMUSample,
+    BatteryInformation, SecondDeviceType,
+)
+from prodilink.exceptions import DeviceNotFoundError, InvalidParameterError
+from prodilink.commands import CommandBuilder
 
 
 def _make_device():
@@ -349,3 +354,213 @@ class TestMapperLock:
         ml = MudraLink(dev)
         assert hasattr(ml, '_mapper_lock')
         assert isinstance(ml._mapper_lock, asyncio.Lock)
+
+
+class TestContextManager:
+    @pytest.mark.asyncio
+    async def test_connect_on_enter(self):
+        d = _make_device()
+        mock_conn = MagicMock()
+        mock_conn.connect = AsyncMock()
+        mock_conn.disconnect = AsyncMock()
+        mock_conn.on_notify = MagicMock()
+        mock_conn.set_on_disconnect = MagicMock()
+        mock_conn.read = AsyncMock(return_value=b"\x00")
+        mock_conn.write = AsyncMock()
+        mock_conn.is_connected = True
+        d._conn = mock_conn
+        result = await d.__aenter__()
+        assert result is d
+        mock_conn.connect.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_disconnect_on_exit(self):
+        d = _make_device()
+        mock_conn = MagicMock()
+        mock_conn.disconnect = AsyncMock()
+        d._conn = mock_conn
+        await d.__aexit__(None, None, None)
+        mock_conn.disconnect.assert_called_once()
+
+
+class TestParameterValidation:
+    @pytest.mark.asyncio
+    async def test_set_hand_invalid(self):
+        d = _make_device()
+        with pytest.raises(InvalidParameterError):
+            await d.set_hand("invalid")
+
+    @pytest.mark.asyncio
+    async def test_set_hand_valid(self):
+        d = _make_device()
+        d._conn.write = AsyncMock()
+        await d.set_hand("left")
+        d._conn.write.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_set_band_mode_invalid(self):
+        d = _make_device()
+        with pytest.raises(InvalidParameterError):
+            await d.set_band_mode("invalid")
+
+    @pytest.mark.asyncio
+    async def test_set_mapper_mode_invalid(self):
+        d = _make_device()
+        with pytest.raises(InvalidParameterError):
+            await d.set_mapper_mode("invalid")
+
+    @pytest.mark.asyncio
+    async def test_set_air_mouse_speed_too_high(self):
+        d = _make_device()
+        with pytest.raises(InvalidParameterError):
+            await d.set_air_mouse_speed(256, 0)
+
+    @pytest.mark.asyncio
+    async def test_set_air_mouse_speed_negative(self):
+        d = _make_device()
+        with pytest.raises(InvalidParameterError):
+            await d.set_air_mouse_speed(-1, 0)
+
+    @pytest.mark.asyncio
+    async def test_set_hid_frequency_invalid(self):
+        d = _make_device()
+        with pytest.raises(InvalidParameterError):
+            await d.set_hid_frequency(256)
+
+    @pytest.mark.asyncio
+    async def test_set_scroll_speed_invalid(self):
+        d = _make_device()
+        with pytest.raises(InvalidParameterError):
+            await d.set_scroll_speed(256)
+
+    @pytest.mark.asyncio
+    async def test_set_scroll_direction_invalid(self):
+        d = _make_device()
+        with pytest.raises(InvalidParameterError):
+            await d.set_scroll_direction(1)
+
+    @pytest.mark.asyncio
+    async def test_set_firmware_target_invalid(self):
+        d = _make_device()
+        with pytest.raises(InvalidParameterError):
+            await d.set_firmware_target("invalid", True)
+
+    @pytest.mark.asyncio
+    async def test_set_sample_type_invalid(self):
+        d = _make_device()
+        with pytest.raises(InvalidParameterError):
+            await d.set_sample_type("invalid")
+
+
+class TestMessageDispatch:
+    def test_battery_info_fires_callback_and_updates_attr(self):
+        d = _make_device()
+        received = []
+        d.on_battery_info(lambda info: received.append(info))
+        data = bytearray(22)
+        data[0] = 0x13
+        data[1] = 75
+        d._handle_message(Characteristic.MESSAGE, data)
+        assert len(received) == 1
+        assert isinstance(received[0], BatteryInformation)
+        assert received[0].soc == 75
+        assert d.battery_info is not None
+        assert d.battery_info.soc == 75
+
+    def test_air_mouse_calibration_fires_callback(self):
+        d = _make_device()
+        called = []
+        d.on_air_mouse_calibration(lambda: called.append(True))
+        d._handle_message(Characteristic.MESSAGE, bytearray([0x03]))
+        assert called == [True]
+
+    def test_secondary_device_paired_fires_callback(self):
+        d = _make_device()
+        received = []
+        d.on_secondary_device(lambda evt, payload: received.append((evt, payload)))
+        d._handle_message(Characteristic.MESSAGE, bytearray([0x06, 0x01]))
+        assert len(received) == 1
+        assert received[0][0] == "secondary_device_paired"
+        assert received[0][1] == SecondDeviceType.MAC
+
+    def test_secondary_device_unpaired_fires_callback(self):
+        d = _make_device()
+        received = []
+        d.on_secondary_device(lambda evt, payload: received.append((evt, payload)))
+        d._handle_message(Characteristic.MESSAGE, bytearray([0x07, 0x00]))
+        assert received[0][0] == "secondary_device_unpaired"
+        assert received[0][1] == SecondDeviceType.IPHONE
+
+    def test_secondary_device_list_init_fires_callback(self):
+        d = _make_device()
+        received = []
+        d.on_secondary_device(lambda evt, payload: received.append((evt, payload)))
+        d._handle_message(Characteristic.MESSAGE, bytearray([0x0A]))
+        assert received[0][0] == "secondary_device_list_init"
+        assert received[0][1] is None
+
+
+class TestDiscoverError:
+    @pytest.mark.asyncio
+    async def test_discover_raises_device_not_found(self):
+        with patch("prodilink.device.BleConnection.discover", new=AsyncMock(return_value=[])):
+            with pytest.raises(DeviceNotFoundError):
+                await MudraLink.discover()
+
+
+class TestNewMethods:
+    @pytest.mark.asyncio
+    async def test_request_battery_info(self):
+        d = _make_device()
+        d._conn.write = AsyncMock()
+        await d.request_battery_info()
+        expected = CommandBuilder.request_battery_info()
+        d._conn.write.assert_called_once_with(Characteristic.COMMAND, expected)
+
+    @pytest.mark.asyncio
+    async def test_set_sample_type_16bit(self):
+        d = _make_device()
+        d._conn.write = AsyncMock()
+        await d.set_sample_type("16bit")
+        expected = CommandBuilder.set_sample_type(0)
+        d._conn.write.assert_called_once_with(Characteristic.COMMAND, expected)
+
+    @pytest.mark.asyncio
+    async def test_set_sample_type_24bit(self):
+        d = _make_device()
+        d._conn.write = AsyncMock()
+        await d.set_sample_type("24bit")
+        expected = CommandBuilder.set_sample_type(1)
+        d._conn.write.assert_called_once_with(Characteristic.COMMAND, expected)
+
+    @pytest.mark.asyncio
+    async def test_get_secondary_devices(self):
+        d = _make_device()
+        d._conn.write = AsyncMock()
+        await d.get_secondary_devices()
+        expected = CommandBuilder.get_secondary_devices_list()
+        d._conn.write.assert_called_once_with(Characteristic.COMMAND, expected)
+
+    @pytest.mark.asyncio
+    async def test_pair_secondary_device(self):
+        d = _make_device()
+        d._conn.write = AsyncMock()
+        await d.pair_secondary_device(SecondDeviceType.ANDROID)
+        expected = CommandBuilder.pair_secondary_device(int(SecondDeviceType.ANDROID))
+        d._conn.write.assert_called_once_with(Characteristic.COMMAND, expected)
+
+    @pytest.mark.asyncio
+    async def test_enter_shipping_mode(self):
+        d = _make_device()
+        d._conn.write = AsyncMock()
+        await d.enter_shipping_mode()
+        expected = CommandBuilder.enter_shipping_mode()
+        d._conn.write.assert_called_once_with(Characteristic.COMMAND, expected)
+
+    @pytest.mark.asyncio
+    async def test_set_device_mode(self):
+        d = _make_device()
+        d._conn.write = AsyncMock()
+        await d.set_device_mode(16)
+        expected = CommandBuilder.set_device_mode(16)
+        d._conn.write.assert_called_once_with(Characteristic.COMMAND, expected)

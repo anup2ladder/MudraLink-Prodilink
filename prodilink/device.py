@@ -15,7 +15,13 @@ Usage:
         await device.stream()
 
     asyncio.run(main())
+
+Context manager usage:
+    async with await MudraLink.discover() as device:
+        ...
 """
+from __future__ import annotations
+
 import asyncio
 import logging
 from typing import Callable, Optional
@@ -24,9 +30,12 @@ from bleak.backends.device import BLEDevice
 
 from .ble import BleConnection
 from .classifier import PinchDirectionClassifier, ClassifierConfig
+from .exceptions import DeviceNotFoundError, InvalidParameterError
 from .protocol import (
-    Characteristic, GestureType, IMUSample,
-    parse_command_notification, parse_battery, parse_charging,
+    BatteryInformation, Characteristic, GestureType, IMUSample,
+    SecondDeviceType,
+    parse_command_notification, parse_message_notification,
+    parse_battery, parse_charging,
     parse_firmware_version, parse_serial_part, parse_imu_packet,
 )
 from .status import FirmwareStatus
@@ -61,6 +70,8 @@ class MudraLink:
         self._mapper_data_future: Optional[asyncio.Future] = None
         self._mapper_lock = asyncio.Lock()
 
+        self.battery_info: Optional[BatteryInformation] = None
+
         # Callbacks
         self._on_gesture: Optional[Callable] = None
         self._on_pressure: Optional[Callable] = None
@@ -75,30 +86,30 @@ class MudraLink:
         self._on_raw_command: Optional[Callable] = None
         self._on_mapper_data: Optional[Callable] = None
         self._on_feature_state: Optional[Callable] = None
+        self._on_battery_info: Optional[Callable] = None
+        self._on_air_mouse_calibration: Optional[Callable] = None
+        self._on_secondary_device: Optional[Callable] = None
         self._on_disconnect: Optional[Callable] = None
 
     # --- Discovery ---
 
     @staticmethod
-    async def discover(timeout: float = 10.0) -> "MudraLink":
-        """Find first Mudra device (checks bonded devices first, then scans)."""
+    async def discover(timeout: float = 10.0) -> MudraLink:
         devices = await BleConnection.discover(timeout)
         if not devices:
-            raise RuntimeError(
+            raise DeviceNotFoundError(
                 "No Mudra Link devices found. Make sure the device is powered on. "
                 "For bonded devices, check: bluetoothctl devices"
             )
         return MudraLink(devices[0])
 
     @staticmethod
-    async def discover_all(timeout: float = 10.0) -> list["MudraLink"]:
-        """Find all Mudra devices (checks bonded first, then scans)."""
+    async def discover_all(timeout: float = 10.0) -> list[MudraLink]:
         devices = await BleConnection.discover(timeout)
         return [MudraLink(d) for d in devices]
 
     @staticmethod
-    def from_address(address: str, name: str = "Mudra Link") -> "MudraLink":
-        """Create a MudraLink for a known device address."""
+    def from_address(address: str, name: str = "Mudra Link") -> MudraLink:
         ble_device = BLEDevice(address=address, name=name, details=None)
         return MudraLink(ble_device)
 
@@ -117,8 +128,7 @@ class MudraLink:
         return self._conn.is_connected
 
     def info_dict(self) -> dict:
-        """Return device info as a JSON-serializable dict."""
-        return {
+        d = {
             "name": self.name,
             "address": self.address,
             "battery": self.battery_level,
@@ -128,11 +138,20 @@ class MudraLink:
             "is_connected": self.is_connected,
             "status": self.status.to_dict(),
         }
+        if self.battery_info is not None:
+            d["battery_info"] = self.battery_info.to_dict()
+        return d
+
+    async def __aenter__(self) -> MudraLink:
+        await self.connect()
+        return self
+
+    async def __aexit__(self, exc_type, exc_val, exc_tb) -> None:
+        await self.disconnect()
 
     # --- Connection ---
 
     async def connect(self):
-        """Connect to the device and subscribe to all notifications."""
         await self._conn.connect(self._ble_device)
         self._conn.set_on_disconnect(self._handle_disconnect)
 
@@ -141,13 +160,13 @@ class MudraLink:
         self._conn.on_notify(Characteristic.CHARGING_STATE, self._handle_charging)
         self._conn.on_notify(Characteristic.SNC, self._handle_snc)
         self._conn.on_notify(Characteristic.IMU, self._handle_imu)
+        self._conn.on_notify(Characteristic.MESSAGE, self._handle_message)
 
         await self._read_device_info()
         await self.refresh_status()
-        await asyncio.sleep(0.3)  # Allow status responses to arrive
+        await asyncio.sleep(0.3)
 
     async def disconnect(self):
-        """Disconnect from the device."""
         await self._conn.disconnect()
 
     async def _read_device_info(self):
@@ -238,12 +257,22 @@ class MudraLink:
         return func
 
     def on_feature_state(self, func: Callable) -> Callable:
-        """Register a feature state callback. Receives (group, sub, enabled)."""
         self._on_feature_state = func
         return func
 
+    def on_battery_info(self, func: Callable) -> Callable:
+        self._on_battery_info = func
+        return func
+
+    def on_air_mouse_calibration(self, func: Callable) -> Callable:
+        self._on_air_mouse_calibration = func
+        return func
+
+    def on_secondary_device(self, func: Callable) -> Callable:
+        self._on_secondary_device = func
+        return func
+
     def on_disconnect(self, func: Callable) -> Callable:
-        """Register a disconnect callback."""
         self._on_disconnect = func
         return func
 
@@ -330,20 +359,29 @@ class MudraLink:
     # --- Configuration ---
 
     async def set_hand(self, hand: str):
-        """Set hand type: 'left' or 'right'."""
+        if hand not in ("left", "right"):
+            raise InvalidParameterError(f"hand must be 'left' or 'right', got {hand!r}")
         h = 0 if hand == "left" else 1
         await self._write_cmd(CommandBuilder.set_hand(h))
 
     async def set_firmware_target(self, target: str, active: bool):
-        """Route data streams. target: 'nav_to_app', 'nav_to_hid', 'gesture_to_hid'."""
         targets = {"nav_to_app": 0, "nav_to_hid": 1, "gesture_to_hid": 2}
+        if target not in targets:
+            raise InvalidParameterError(
+                f"target must be one of {list(targets.keys())}, got {target!r}"
+            )
         await self._write_cmd(CommandBuilder.set_firmware_target(targets[target], active))
 
     async def set_air_mouse_speed(self, speed_x: int, speed_y: int):
+        if not (0 <= speed_x <= 255 and 0 <= speed_y <= 255):
+            raise InvalidParameterError(
+                f"speed_x and speed_y must be 0-255, got ({speed_x}, {speed_y})"
+            )
         await self._write_cmd(CommandBuilder.set_air_mouse_speed(speed_x, speed_y))
 
     async def set_band_mode(self, mode: str):
-        """Set band mode: 'mudra_band' or 'mudra_link'."""
+        if mode not in ("mudra_band", "mudra_link"):
+            raise InvalidParameterError(f"mode must be 'mudra_band' or 'mudra_link', got {mode!r}")
         m = 1 if mode == "mudra_link" else 0
         await self._write_cmd(CommandBuilder.set_band_mode(m))
 
@@ -355,7 +393,8 @@ class MudraLink:
     # --- HID Mapper ---
 
     async def set_mapper_mode(self, mode: str):
-        """Set mapper mode: 'mouse' or 'keyboard'."""
+        if mode not in ("mouse", "keyboard"):
+            raise InvalidParameterError(f"mode must be 'mouse' or 'keyboard', got {mode!r}")
         m = 1 if mode == "keyboard" else 0
         await self._write_cmd(CommandBuilder.set_mapper_mode(m))
 
@@ -410,21 +449,59 @@ class MudraLink:
         await self._write_cmd(CommandBuilder.update_hid_mapping(data))
 
     async def set_hid_frequency(self, freq: int):
-        """Set HID report frequency."""
+        if not 0 <= freq <= 255:
+            raise InvalidParameterError(f"freq must be 0-255, got {freq}")
         await self._write_cmd(CommandBuilder.set_hid_frequency(freq))
 
     async def set_scroll_speed(self, speed: int):
-        """Set scroll speed."""
+        if not 0 <= speed <= 255:
+            raise InvalidParameterError(f"speed must be 0-255, got {speed}")
         await self._write_cmd(CommandBuilder.set_scroll_speed(speed))
 
     async def set_scroll_direction(self, direction: int):
-        """Set scroll direction."""
+        if direction not in (0x00, 0xFF):
+            raise InvalidParameterError(f"direction must be 0x00 (normal) or 0xFF (reverse), got {direction}")
         await self._write_cmd(CommandBuilder.set_scroll_direction(direction))
+
+    # --- Secondary Device Management ---
+
+    async def get_secondary_devices(self):
+        await self._write_cmd(CommandBuilder.get_secondary_devices_list())
+
+    async def pair_secondary_device(self, device_type: SecondDeviceType):
+        await self._write_cmd(CommandBuilder.pair_secondary_device(int(device_type)))
+
+    async def unpair_secondary_device(self, device_type: SecondDeviceType):
+        await self._write_cmd(CommandBuilder.unpair_secondary_device(int(device_type)))
+
+    async def change_secondary_device(self, device_type: SecondDeviceType):
+        await self._write_cmd(CommandBuilder.change_secondary_device(int(device_type)))
+
+    # --- Extended Configuration ---
+
+    async def request_battery_info(self):
+        await self._write_cmd(CommandBuilder.request_battery_info())
+
+    async def set_sample_type(self, sample_type: str):
+        types = {"16bit": 0, "24bit": 1}
+        if sample_type not in types:
+            raise InvalidParameterError(f"sample_type must be '16bit' or '24bit', got {sample_type!r}")
+        await self._write_cmd(CommandBuilder.set_sample_type(types[sample_type]))
+
+    async def set_device_mode(self, mode: int):
+        await self._write_cmd(CommandBuilder.set_device_mode(mode))
+
+    async def enter_shipping_mode(self):
+        logger.warning("Entering shipping mode — device will enter low-power state")
+        await self._write_cmd(CommandBuilder.enter_shipping_mode())
+
+    async def enter_dfu_mode(self):
+        logger.warning("Entering DFU mode — device will reboot into Nordic DFU bootloader")
+        await self._write_cmd(CommandBuilder.enter_dfu())
 
     # --- Stream ---
 
     async def stream(self):
-        """Block and process events until disconnected or interrupted."""
         while self.is_connected:
             await asyncio.sleep(0.1)
 
@@ -485,7 +562,7 @@ class MudraLink:
             case "firmware_broadcast":
                 logger.debug("Firmware broadcast: group=0x%02x data=%s",
                              payload["group"], bytes(payload["data"]).hex())
-            case "stop_advertising" | "firmware_crash" | "sample_type_changed" | "band_connected" | "fuel_gauge_reset":
+            case "stop_advertising" | "firmware_crash" | "sample_type_changed" | "band_connected" | "fuel_gauge_reset" | "battery_info_ack":
                 logger.debug("System event: %s", event_type)
             case _:
                 logger.warning("Unknown notification: %s", data[:8].hex())
@@ -515,6 +592,25 @@ class MudraLink:
                     self._classifier.add_sample(sample)
                 if self._on_imu:
                     self._on_imu(sample)
+
+    def _handle_message(self, _uuid: str, data: bytearray):
+        event_type, payload = parse_message_notification(bytes(data))
+        logger.debug("MSG [%s] %s", data.hex(), event_type)
+        match event_type:
+            case "battery_information":
+                if isinstance(payload, BatteryInformation):
+                    self.battery_info = payload
+                self._fire_callback(self._on_battery_info, payload)
+            case "air_mouse_calibration_finished":
+                self._fire_callback(self._on_air_mouse_calibration)
+            case "secondary_device_paired" | "secondary_device_unpaired" | "secondary_device_changed":
+                self._fire_callback(self._on_secondary_device, event_type, payload)
+            case "secondary_device_action_failed":
+                self._fire_callback(self._on_secondary_device, event_type, payload)
+            case "secondary_device_list_init":
+                self._fire_callback(self._on_secondary_device, event_type, None)
+            case _:
+                logger.debug("Unknown message: %s", data[:8].hex())
 
     def _handle_disconnect(self):
         if self._on_disconnect:
