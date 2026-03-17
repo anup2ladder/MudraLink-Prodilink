@@ -1,19 +1,22 @@
 # Prodilink
 
-Open-source Python library for the [Mudra Link](https://www.wearabledevices.co.il/) wristband. Full device control over BLE — no proprietary software, no license keys, no subscription required.
+![Python](https://img.shields.io/badge/python-3.10%2B-blue) ![License](https://img.shields.io/badge/license-MIT-green) ![Version](https://img.shields.io/badge/version-0.3.0-orange)
+
+Open-source Python library for the [Mudra Link](https://www.wearabledevices.co.il/) wristband. Full device control over BLE, no proprietary software required.
 
 ## Features
 
-- **Gesture recognition** — tap, double tap, twist, pinch, and more
-- **Directional pinch detection** — host-side IMU classification turns generic pinches into left/right/up/down/roll
-- **Full sensor access** — accelerometer, gyroscope, quaternion, SNC (sEMG), pressure
-- **Navigation / air mouse** — delta and direction events
-- **Device configuration** — hand type, band mode, pointer speed, scroll settings
-- **Gesture mapper** — bind gestures to keyboard/mouse actions (Wayland via ydotool)
-- **HID rebind tool** — configure the band's built-in HID mappings for standalone use with any device
-- **Web UI** — browser-based dashboard with live sensors, gesture mapping, and HID configuration
-- **CLI tool** — scan, info, gesture streaming, HID rebinding from the terminal
-- **Bonded device support** — auto-detects paired devices via BlueZ D-Bus (no scanning needed)
+- 20 gesture types with directional pinch detection (left, right, up, down, roll)
+- Analog pressure sensing (0.0 to 1.0)
+- 6-axis IMU: accelerometer and gyroscope
+- Navigation delta tracking (air mouse)
+- Detailed battery information: voltage, cycles, capacity, health
+- HID mapper: bind gestures to keyboard shortcuts, saved on-device
+- Secondary device management
+- WebSocket server and web dashboard
+- Full async Python API with context manager support
+- Auto-reconnect with configurable retry
+- 383+ unit tests
 
 ## Requirements
 
@@ -24,188 +27,139 @@ Open-source Python library for the [Mudra Link](https://www.wearabledevices.co.i
 ## Installation
 
 ```bash
-pip install -e .
+pip install prodilink
+```
+
+For development:
+
+```bash
+git clone https://github.com/jaytheprodigy16/prodilink && pip install -e ".[dev]"
 ```
 
 ## Quick Start
 
-```python
-import asyncio
-from prodilink import MudraLink
-
-async def main():
-    device = await MudraLink.discover()
-    await device.connect()
-
-    print(f"Connected: {device.name} (FW {device.firmware_version})")
-    print(f"Battery: {device.battery_level}%")
-
-    await device.enable_snc()
-    await device.enable_gestures()
-
-    @device.on_gesture
-    def handle(gesture):
-        print(f"Gesture: {gesture.name}")
-
-    await device.stream()
-
-asyncio.run(main())
-```
-
-## Directional Pinch
-
-The Mudra firmware detects "pinch" but sends all directional pinches as `LEFT_PINCH`. Prodilink fixes this by classifying the actual direction using accelerometer and gyroscope data:
+**Basic gesture streaming:**
 
 ```python
 import asyncio
 from prodilink import MudraLink
 
 async def main():
-    device = await MudraLink.discover()
-    await device.connect()
+    async with await MudraLink.discover() as device:
+        await device.enable_gestures()
 
-    await device.enable_snc()
-    await device.enable_gestures()
-    await device.enable_directional_pinch()  # enables IMU + classifier
+        @device.on_gesture
+        def handle(gesture):
+            print(f"Gesture: {gesture.name}")
 
-    @device.on_gesture
-    def handle(gesture):
-        # LEFT_PINCH is now reclassified into:
-        # LEFT_PINCH, RIGHT_PINCH, UP_PINCH, DOWN_PINCH,
-        # PINCH_ROLL_LEFT, PINCH_ROLL_RIGHT
-        print(f"{gesture.name}")
-
-    await device.stream()
+        await device.stream()
 
 asyncio.run(main())
 ```
 
-Custom thresholds:
+**Battery info:**
 
 ```python
-from prodilink import ClassifierConfig
-
-config = ClassifierConfig(
-    window_ms=300,            # IMU sample window before pinch event
-    lateral_threshold=1500,   # accel X for left/right
-    vertical_threshold=1500,  # accel Y for up/down
-    roll_threshold=2000,      # gyro Z for roll
-)
-await device.enable_directional_pinch(config)
+async with await MudraLink.discover() as device:
+    await device.request_battery_info()
+    await asyncio.sleep(1.0)
+    if device.battery_info:
+        print(f"Voltage: {device.battery_info.voltage:.2f}V")
+        print(f"Cycles: {device.battery_info.cycles:.1f}")
 ```
 
-## Gesture Mapper
+**Pressure and navigation:**
 
-Bind gestures to keyboard/mouse actions:
+```python
+@device.on_pressure
+def on_pressure(value):
+    print(f"Pressure: {value:.0%}")
+
+@device.on_nav_delta
+def on_nav(dx, dy):
+    print(f"Navigation: ({dx}, {dy})")
+```
+
+## CLI Usage
 
 ```bash
-# Run with defaults
-python tools/gesture_mapper.py
-
-# Custom config
-python tools/gesture_mapper.py my_config.json
-
-# Generate default config
-python tools/gesture_mapper.py --generate-config > config.json
+prodilink scan                    # Find devices
+prodilink info                    # Device info
+prodilink gestures                # Stream gestures
+prodilink gestures --directional  # With directional pinch
+prodilink serve                   # Start web dashboard
+prodilink rebind status           # Show HID config
+prodilink rebind enable           # Enable gesture-to-HID
 ```
 
-Requires `ydotoold` running for Wayland input simulation.
+## HID Mapper
 
-## HID Rebind (Standalone Mode)
+The Mudra Link has a built-in BLE HID profile. When enabled, gestures trigger keystrokes directly from the band firmware with no host software needed. The band acts as a standalone BLE HID keyboard for any paired device: phone, tablet, or PC.
 
-The Mudra Link has a built-in BLE HID profile. When enabled, gestures trigger keystrokes or mouse actions directly from the band firmware — no host software needed. The band works as a standalone BLE input device for any paired device (phone, tablet, PC).
+Bindings are saved on-device and persist across reboots. Configure them with `prodilink rebind` or through the web dashboard.
 
 ```bash
-# Show current HID config
-python tools/rebind_band.py status
-
-# Enable gesture → HID (band sends keystrokes/mouse on gestures)
-python tools/rebind_band.py enable
-
-# Also enable navigation → HID (air mouse pointer)
-python tools/rebind_band.py enable --nav
-
-# Switch between mouse and keyboard mapper modes
-python tools/rebind_band.py mode keyboard
-python tools/rebind_band.py mode mouse
-
-# Dump raw mapper data for analysis
-python tools/rebind_band.py dump
-python tools/rebind_band.py dump --mapper keyboard -o kb_mapper.bin
-
-# Load mapper data from file
-python tools/rebind_band.py load kb_mapper.bin
-
-# Reset to factory defaults
-python tools/rebind_band.py reset
-
-# Monitor HID events in real time
-python tools/rebind_band.py monitor
+prodilink rebind status           # Show current bindings
+prodilink rebind enable           # Enable gesture-to-HID
+prodilink rebind mode keyboard    # Switch to keyboard mode
+prodilink rebind dump             # Dump raw mapper data
+prodilink rebind reset            # Reset to factory defaults
 ```
 
-Or via the CLI:
+## Web Dashboard
 
 ```bash
-prodilink rebind                    # show HID config
-prodilink rebind enable             # enable gesture → HID
-prodilink rebind mode keyboard      # switch to keyboard mode
-prodilink rebind dump               # dump mapper data
+prodilink serve                   # Start at http://localhost:8765
+prodilink serve --host 0.0.0.0   # Allow network access
+prodilink serve --port 9000      # Custom port
 ```
 
-## Web UI
+Open `http://localhost:8765` in your browser. The dashboard has five tabs:
 
-A browser-based dashboard for full device control — no terminal needed.
+- **Dashboard** -- live event feed, battery status, feature overview
+- **Device Control** -- toggle sensors, configure hand/mode/speed settings
+- **Live Sensors** -- real-time pressure gauge, IMU line charts, navigation delta plot
+- **Gesture Mapping** -- visual editor to bind gestures to keyboard/mouse actions
+- **HID Mapper** -- read, write, and reset the band's built-in HID mapper data
 
-```bash
-prodilink serve                    # start on localhost:8765
-prodilink serve --host 0.0.0.0    # allow network access
-prodilink serve --port 9000       # custom port
-```
-
-Open `http://localhost:8765` in your browser. Features:
-
-- **Dashboard** — live event feed, battery status, feature overview
-- **Device Control** — toggle sensors, configure hand/mode/speed settings
-- **Live Sensors** — real-time pressure gauge, IMU line charts, navigation delta plot
-- **Gesture Mapping** — visual editor to bind gestures to keyboard/mouse actions
-- **HID Mapper** — read/write/reset the band's built-in HID mapper data
-
-The web UI communicates with the device through a WebSocket server that bridges to the BLE connection. Multiple browser tabs can connect simultaneously.
-
-## CLI
-
-```bash
-prodilink scan                     # find nearby devices
-prodilink info                     # connect and show device info
-prodilink gestures                 # stream gesture events
-prodilink gestures --directional   # with directional pinch
-prodilink mapper                   # run gesture mapper
-prodilink mapper config.json       # with custom config
-prodilink rebind                   # show HID config
-prodilink rebind enable            # enable gesture → HID
-prodilink rebind mode keyboard     # set keyboard mapper
-prodilink rebind dump              # dump mapper data
-prodilink rebind reset             # reset to defaults
-prodilink serve                    # start web UI server
-```
+Multiple browser tabs can connect simultaneously. The web UI communicates through a WebSocket server that bridges to the BLE connection.
 
 ## API Reference
 
-| Class | Description |
-|-------|-------------|
-| `MudraLink` | High-level device interface — discover, connect, stream events |
-| `GestureType` | Enum of all gesture types (TAP, DOUBLE_TAP, TWIST, LEFT_PINCH, ...) |
-| `NavigationDirection` | Enum of navigation directions |
-| `IMUSample` | Dataclass: `ax, ay, az, gx, gy, gz` (float) |
-| `PinchDirectionClassifier` | Reclassifies LEFT_PINCH using IMU data |
-| `ClassifierConfig` | Tunable thresholds for the classifier |
-| `CommandBuilder` | Builds raw firmware command bytes |
-| `FirmwareCommand` | Enum of all 53 firmware command opcodes |
-| `FirmwareStatus` | Parses device status notifications |
-| `BleConnection` | Low-level BLE connection management |
-| `ProdiServer` | WebSocket server bridge for the web UI |
+### MudraLink methods
 
-### MudraLink Callbacks
+| Method | Description |
+|--------|-------------|
+| `MudraLink.discover()` | Scan for and return the first Mudra Link found |
+| `MudraLink.discover_all()` | Return all nearby Mudra Link devices |
+| `MudraLink.from_address(addr)` | Connect by known BLE address |
+| `device.connect()` | Connect to the device |
+| `async with await MudraLink.discover() as device` | Connect with context manager (auto-disconnects) |
+| `device.disconnect()` | Disconnect |
+| `device.stream()` | Block and process events until disconnected |
+| `device.enable_gestures()` | Enable gesture detection |
+| `device.enable_pressure()` | Enable pressure sensing |
+| `device.enable_navigation()` | Enable navigation/air mouse |
+| `device.enable_snc()` | Enable SNC (sEMG) stream |
+| `device.enable_imu_acc()` | Enable accelerometer stream |
+| `device.enable_imu_gyro()` | Enable gyroscope stream |
+| `device.enable_directional_pinch()` | Enable IMU-based directional pinch classification |
+| `device.request_battery_info()` | Request detailed battery metrics |
+| `device.refresh_status()` | Re-read device status |
+| `device.set_hand(hand)` | Set hand type: `"left"` or `"right"` |
+| `device.set_band_mode(mode)` | Set band mode: `"mudra_band"` or `"mudra_link"` |
+| `device.set_air_mouse_speed(x, y)` | Set air mouse pointer speed (0-255) |
+| `device.get_hid_mapper(mode)` | Read current HID mapper payload from device |
+| `device.set_hid_mapping(data)` | Write HID key bindings to device |
+| `device.set_mapper_mode(mode)` | Switch mapper mode: `"mouse"` or `"keyboard"` |
+| `device.enable_gesture_to_hid()` | Route gestures to HID output |
+| `device.enable_nav_to_hid()` | Route navigation to HID mouse output |
+| `device.get_secondary_devices()` | List paired secondary devices |
+| `device.pair_secondary_device(type)` | Pair a secondary device |
+
+### Callbacks
+
+Register callbacks as decorators:
 
 ```python
 @device.on_gesture          # GestureType
@@ -216,25 +170,68 @@ prodilink serve                    # start web UI server
 @device.on_imu              # IMUSample
 @device.on_battery_changed  # int (0-100)
 @device.on_charging_changed # bool
+@device.on_battery_info     # BatteryInformation
+@device.on_mapper_data      # bytes (122-byte HID mapper blob)
 @device.on_raw_snc          # bytes
 @device.on_raw_imu          # bytes
-@device.on_mapper_data      # bytes (122-byte HID mapper blob)
-@device.on_raw_command      # bytes (raw COMMAND notification, before parsing)
+@device.on_raw_command      # bytes (raw COMMAND notification)
+@device.on_feature_state    # (group: int, sub: int, enabled: bool)
+@device.on_air_mouse_calibration  # no args
+@device.on_secondary_device # (event_type: str, payload)
 @device.on_disconnect       # no args
 ```
 
-## How It Works
+### Directional pinch
 
-Prodilink was built by reverse-engineering the official Mudra SDKs:
+The Mudra firmware sends all directional pinches as `LEFT_PINCH`. Prodilink reclassifies them using IMU data:
 
-1. **Android SDK** (`MudraAndroidSDK.aar`) — extracted `libMudraAndroid.so` (ARM64, not stripped)
-2. **Disassembled** `FirmwareCommands::getCommandBytes()` at VA `0xc34f8` to extract all 53 command byte arrays
-3. **Decompiled** the Java SDK layer for notification parsing and connection flow
-4. **Analyzed** the Python SDK (`mudra-sdk 0.2.0`) for protocol validation
+```python
+from prodilink import ClassifierConfig
+
+config = ClassifierConfig(
+    window_ms=300,           # IMU sample window before pinch event
+    lateral_threshold=1500,  # accel X for left/right
+    vertical_threshold=1500, # accel Y for up/down
+    roll_threshold=2000,     # gyro Z for roll
+)
+await device.enable_directional_pinch(config)
+```
+
+`LEFT_PINCH` events become one of: `LEFT_PINCH`, `RIGHT_PINCH`, `UP_PINCH`, `DOWN_PINCH`, `PINCH_ROLL_LEFT`, `PINCH_ROLL_RIGHT`.
+
+## Architecture
+
+```
+prodilink/
+  protocol.py   - BLE UUIDs, enums, packet parsers
+  commands.py   - Firmware command builder
+  ble.py        - BLE connection management (auto-reconnect)
+  device.py     - High-level MudraLink API
+  classifier.py - IMU directional pinch classifier
+  recorder.py   - Data recording and export
+  server.py     - WebSocket server bridge
+  cli.py        - Command-line interface
+  web/
+    index.html  - Self-contained web dashboard (no build step)
+```
+
+## Reverse Engineering
+
+Prodilink was built by reverse-engineering the official Mudra SDKs (Android and Python). The Android SDK's native library (`libMudraAndroid.so`, ARM64) was disassembled to extract all 53 firmware command byte arrays. The Java SDK layer was decompiled for notification parsing and connection flow. The Python SDK (`mudra-sdk 0.2.0`) was used for protocol validation.
 
 Key finding: the license system exists only in the SDK software. The device firmware accepts all commands regardless of licensing. Prodilink bypasses the SDK entirely and talks to the device directly over BLE.
 
-See `re/RE_METHODOLOGY.md` for the full extraction process and `re/protocol/PROTOCOL_REFERENCE.md` for the complete protocol specification.
+See [`re/protocol/PROTOCOL_REFERENCE.md`](re/protocol/PROTOCOL_REFERENCE.md) for the complete protocol specification.
+
+## Contributing
+
+Run the test suite:
+
+```bash
+pytest tests/ -v
+```
+
+Code style matches the existing patterns in the codebase. All BLE operations are async. Keep new modules consistent with the existing architecture.
 
 ## License
 
