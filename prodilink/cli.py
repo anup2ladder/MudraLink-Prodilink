@@ -16,6 +16,8 @@ Usage:
     prodilink serve                   # start web UI server
     prodilink serve --port 9000       # custom port
 """
+from __future__ import annotations
+
 import argparse
 import asyncio
 import sys
@@ -93,8 +95,12 @@ def main():
         asyncio.run(_dispatch(args))
     except KeyboardInterrupt:
         print("\nInterrupted.")
-    except RuntimeError as e:
-        print(f"Error: {e}", file=sys.stderr)
+    except Exception as e:
+        from .exceptions import ProdiLinkError
+        if isinstance(e, ProdiLinkError):
+            print(f"Error: {e}", file=sys.stderr)
+        else:
+            print(f"Error: {e}", file=sys.stderr)
         sys.exit(1)
 
 
@@ -559,3 +565,7 @@ async def _cmd_serve(args):
     print(f"WebSocket:        ws://{args.host}:{args.port}/")
     print(f"Press Ctrl+C to stop.\n")
     await server.run()
+
+
+if __name__ == "__main__":
+    main()
